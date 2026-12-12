@@ -11,6 +11,9 @@
  *                       often they change
  *   Feel                soft glow ↔ hard flash, background glow, brightness,
  *                       a white hit on the drop (when listening)
+ *   Movement            moving heads move in time to the beat: sweeps,
+ *                       fans, circles, figure 8s, bounces and jumps, a
+ *                       size, how many beats each move takes
  *   Live                hold Flash / White / Strobe / Blackout; tap Next look
  *   Timing              nudge every flash earlier or later
  *
@@ -33,6 +36,15 @@
     ["pulse", "Pulse", "A slower two-beat swell"],
     ["solid", "Solid", "Steady colour, no flashing (for slow songs)"]
   ];
+  const MOVES = [
+    ["sweep", "Sweep", "Side to side, in time"],
+    ["fan", "Fan", "Spread out and back in"],
+    ["circle", "Circle", "Round in circles"],
+    ["figure8", "Figure 8", "A figure of eight"],
+    ["bounce", "Bounce", "Dip on every beat"],
+    ["jump", "Jump", "A new spot on every beat"],
+    ["swing", "Tilt swing", "Tilt one way and back, slowly fanned"]
+  ];
   const PRESETS = {
     Party: [0, 300, 240, 180, 120, 45],
     Warm: [0, 20, 35, 50, 330],
@@ -46,7 +58,9 @@
     looks: ["flash", "oddeven", "chase", "rainbow", "pulse"],
     lookBars: 4, colours: PRESETS.Party, colourEvery: 4,
     flash: 0.8, floor: 0.12, brightness: 1, dropWhite: true,
-    lights: "all", group: ""
+    lights: "all", group: "",
+    move: true, moves: ["sweep", "fan", "circle", "bounce"], moveBars: 4, moveBeats: 4,
+    moveSize: 25, moveSpread: true, moveFrom: "now"
   };
   const load = () => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem("lxParty") || "{}") }; } catch (_) { return { ...DEFAULTS }; } };
   const set = load();
@@ -65,7 +79,45 @@
     return set.flash * hard + (1 - set.flash) * soft;
   }
 
+  // Pan and tilt, in time with the beat: x goes 0 → 1 over one move
+  // (set.moveBeats beats), so every move lands on the beat with the DJ.
+  function move(st, f, c, s) {
+    if (!set.move || typeof fxCanMove !== "function" || !fxCanMove(f) || typeof fxSetPanTilt !== "function") return;
+    const moves = MOVES.map(([k]) => k).filter(k => set.moves.includes(k));
+    if (!moves.length) return;
+    const pick = moves[(((Math.floor(s.beat / (4 * Math.max(1, set.moveBars))) + lookShift) % moves.length) + moves.length) % moves.length];
+    const beats = Math.max(1, set.moveBeats);
+    const side = c.count > 1 ? (c.index / (c.count - 1)) * 2 - 1 : 0;   // -1 … 1 along the rig
+    const offset = set.moveSpread ? c.index / Math.max(1, c.count) : 0;
+    const x = (((s.beat % beats) + beats) % beats + s.phase) / beats + offset;
+    const big = (s.drop ? 1.5 : 1) * (Number(set.moveSize) || 25);
+    const centre = set.moveFrom === "centre" ? { pan: 128, tilt: 128 } : (c.base || { pan: 128, tilt: 128 });
+    const sin = v => Math.sin(v * Math.PI * 2), ease = v => (1 - Math.cos(Math.PI * Math.min(1, v))) / 2;
+    let dp = 0, dt = 0;
+    switch (pick) {
+      case "sweep": dp = sin(x) * big; break;
+      case "fan": {
+        // Out over the first half of the move, back in over the second.
+        const u = ((((s.beat % beats) + beats) % beats) + s.phase) / beats;
+        dp = side * big * ease(u < 0.5 ? u * 2 : 2 - u * 2); break;
+      }
+      case "circle": dp = Math.cos(x * Math.PI * 2) * big; dt = sin(x) * big * 0.7; break;
+      case "figure8": dp = sin(x) * big; dt = Math.sin(x * Math.PI * 4) * big * 0.4; break;
+      case "bounce": dt = -big * 0.6 * Math.exp(-s.phase * 5); dp = side * big * 0.3; break;
+      case "jump": {
+        // A new random spot every beat, getting there in the first quarter of it.
+        const r = (n, k) => (typeof fxRandom === "function" ? fxRandom(n, k) : Math.abs(Math.sin(n * 12.9898 + k * 78.233)) % 1) - 0.5;
+        const was = [r(c.index + 1, s.beat - 1), r(c.index + 31, s.beat - 1)], now = [r(c.index + 1, s.beat), r(c.index + 31, s.beat)];
+        const m = ease(s.phase * 4);
+        dp = (was[0] + (now[0] - was[0]) * m) * 2 * big; dt = (was[1] + (now[1] - was[1]) * m) * big; break;
+      }
+      case "swing": dt = big * 1.2 * ease(sin(x) * 0.5 + 0.5); dp = side * big * 0.4; break;
+    }
+    fxSetPanTilt(st, centre.pan + dp, centre.tilt + dt);
+  }
+
   function frame(st, f, c, s) {
+    move(st, f, c, s);
     const canColour = typeof fxCanColour === "function" && fxCanColour(f);
     const paint = (colour, light = 50) => { if (canColour) { const { h, s: sat } = colourOf(colour); fxSetColour(f, st, h, sat, sat < 50 ? Math.max(light, 70) : light); } };
     const out = v => { st.intensity = fxApplyIntensity(100 * Math.max(0, Math.min(1, v))); };
@@ -279,6 +331,14 @@
             ${slider("brightness", "Brightness", 0.2, 1, 0.05, `${Math.round(set.brightness * 100)}%`)}
             <div class="pt-row">${chip('data-a="drop"', set.dropWhite, "White hit on the drop", "When it's listening to the music and the bass drops back in")}</div>
           </section>
+          <section class="pt-card"><h4>Movement <span class="pt-note">(moving heads)</span></h4>
+            <div class="pt-row">${chip('data-a="move"', set.move, set.move ? "Moving: on" : "Moving: off", "Moving heads move in time with the beat")}${chip('data-a="spread"', set.moveSpread, set.moveSpread ? "Spread out" : "All together", "Spread out: each light a little behind the last (a wave). All together: they move as one")}</div>
+            <div class="pt-row">${MOVES.map(([k, n, tip]) => chip(`data-move="${k}"`, set.moves.includes(k), n, tip)).join("")}</div>
+            <div class="pt-row"><span class="pt-note">One move takes</span>${[[1, "1 beat"], [2, "2 beats"], [4, "bar"], [8, "2 bars"], [16, "4 bars"]].map(([b, n]) => chip(`data-movebeats="${b}"`, set.moveBeats === b, n)).join("")}</div>
+            <div class="pt-row"><span class="pt-note">New move every</span>${[1, 2, 4, 8].map(b => chip(`data-movebars="${b}"`, set.moveBars === b, b === 1 ? "bar" : `${b} bars`)).join("")}</div>
+            ${slider("moveSize", "Size", 5, 70, 1, set.moveSize < 18 ? "small" : set.moveSize > 40 ? "big" : "medium")}
+            <div class="pt-row"><span class="pt-note">Around</span>${chip('data-movefrom="now"', set.moveFrom !== "centre", "Where they're aimed", "Aim the lights first (or use a position palette), then Start")}${chip('data-movefrom="centre"', set.moveFrom === "centre", "The middle (pan/tilt 50%)")}</div>
+          </section>
           <section class="pt-card" style="grid-column:1/-1"><h4>Live — hold down</h4>
             <div class="pt-live">
               <button type="button" data-hold="flash">FLASH</button>
@@ -305,6 +365,12 @@
     if (d.a === "next") { lookShift++; return say("Next look"); }
     if (d.a === "linkstatus") return window.LXSound?.linkStatus?.();
     if (d.a === "drop") set.dropWhite = !set.dropWhite;
+    else if (d.a === "move") set.move = !set.move;
+    else if (d.a === "spread") set.moveSpread = !set.moveSpread;
+    else if (d.move) { set.moves = set.moves.includes(d.move) ? set.moves.filter(k => k !== d.move) : [...set.moves, d.move]; if (!set.moves.length) set.moves = [d.move]; }
+    else if (d.movebeats) set.moveBeats = Number(d.movebeats);
+    else if (d.movebars) set.moveBars = Number(d.movebars);
+    else if (d.movefrom) set.moveFrom = d.movefrom;
     else if (d.lights) set.lights = d.lights;
     else if (d.look) { set.looks = set.looks.includes(d.look) ? set.looks.filter(k => k !== d.look) : [...set.looks, d.look]; if (!set.looks.length) set.looks = [d.look]; }
     else if (d.lookbars) set.lookBars = Number(d.lookbars);
@@ -321,7 +387,7 @@
     if (t.dataset.k) {
       set[t.dataset.k] = t.tagName === "SELECT" ? t.value : Number(t.value);
       save();
-      if (e.type === "change") render(); else { const out = t.parentElement.lastElementChild; if (out && t.dataset.k === "floor") out.textContent = `${Math.round(set.floor * 100)}%`; if (out && t.dataset.k === "brightness") out.textContent = `${Math.round(set.brightness * 100)}%`; if (out && t.dataset.k === "flash") out.textContent = set.flash < 0.35 ? "glow" : set.flash > 0.7 ? "flash" : "mix"; }
+      if (e.type === "change") render(); else { const out = t.parentElement.lastElementChild; if (out && t.dataset.k === "floor") out.textContent = `${Math.round(set.floor * 100)}%`; if (out && t.dataset.k === "brightness") out.textContent = `${Math.round(set.brightness * 100)}%`; if (out && t.dataset.k === "moveSize") out.textContent = set.moveSize < 18 ? "small" : set.moveSize > 40 ? "big" : "medium"; if (out && t.dataset.k === "flash") out.textContent = set.flash < 0.35 ? "glow" : set.flash > 0.7 ? "flash" : "mix"; }
     } else if (t.dataset.offset != null) {
       const v = Number(t.value);
       if (e.type === "change") window.LXSound?.command?.(`sound offset ${v}`);
