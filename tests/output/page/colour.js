@@ -92,8 +92,8 @@ T.suite("Colour and intensity", test => {
 
   test("the same mix from the CMY wheel", async () => {
     patch(FRESNEL, CMY); look(1, { amber: 255, lime: 255 }); await command("1 thru 2");
+    await until(() => document.querySelector('button[data-mode="cmy"]'), "no RGB/CMY switch for a mixed selection");
     const button = document.querySelector('button[data-mode="cmy"]');
-    ok(button, "no RGB/CMY switch for a mixed selection");
     button.click(); await settle();
     try {
       const canvas = document.querySelector("#cmyColourGroup canvas");
@@ -107,6 +107,7 @@ T.suite("Colour and intensity", test => {
   test("built-in programmes: All off", async () => {
     patch(UV_WASH, "Showtec Performer Profile 700 Q6 (TOUR 13ch)"); await command("2");
     document.querySelector("button[data-tab=custom]").click();
+    await until(() => document.querySelector('input[data-dynamic-control="effect"]'), "no Effect control");
     set('input[data-dynamic-control="effect"]', 90); set('input[data-dynamic-control="preset"]', 120);
     same(dmx(2, "effect", "preset"), [90, 120]);
     document.querySelector(".dynamic-group-off").click();

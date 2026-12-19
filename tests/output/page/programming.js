@@ -2,7 +2,7 @@ T.suite("Palettes, targets and patching", test => {
   const { PAR, PAR_NO_DIMMER, FRESNEL, TUNGSTEN, UV_WASH, CMY, WHEEL, PROFILE, lib, wait, same, ok, near, patch, pars, settle, command, until, light, state, dmx, levels, rgb, look, set, click, clickWheel, wheel, cues, prefs } = T;
 
   // The Control Deck redraws just after a new selection.
-  const select = async (...n) => { State.selected = new Set(n.map(i => light(i).id)); window.buildControls?.(); updateControlsForSelection(); await wait(60); };
+  const select = async (...n) => { State.selected = new Set(n.map(i => light(i).id)); window.buildControls?.(); updateControlsForSelection(); await wait(150); };
   const record = (name, category) => { const r = window.Palettes.record(name, category); ok(r.ok, r.message); };
   const apply = async name => { const r = window.Palettes.apply(name); ok(r.ok, r.message); await settle(); };
 

@@ -449,7 +449,7 @@ function scheduleMIDIVisualUpdate(){
       try{window.syncControlsFromSelection()}catch(e){}
   };
 
-  requestAnimationFrame?.(render)||setTimeout(render,0);
+  LXClock.frame(render); // not a screen redraw: those stop while minimised
 }
 
 function updateSelectedFixturesState(key,value){

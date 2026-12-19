@@ -87,7 +87,9 @@ T.suite("Live control and safety", test => {
   test("MIDI: knob, fader, pad and endless encoder", async () => {
     window.LXFaders.setGrand(100); pars(2); const maps = window.LXMidiMap.mappings(), kept = maps.splice(0);
     const send = (...bytes) => window.LXMidiMap.receive(new Uint8Array(bytes));
-    const frame = () => wait(60);
+    const frame = () => wait(120);
+    // As when the window is minimised: the screen isn't being redrawn.
+    const redraw = window.requestAnimationFrame; window.requestAnimationFrame = () => 1;
     try {
       maps.push({ id: "a", kind: "cc", channel: 0, number: 1, input: "any", mode: "absolute", action: { type: "lights", lights: "1", attr: "intensity" } },
         { id: "b", kind: "cc", channel: 0, number: 2, input: "any", mode: "absolute", action: { type: "grand" } },
@@ -99,7 +101,7 @@ T.suite("Live control and safety", test => {
       send(0xb0, 2, 0); await frame(); same(levels(), [0, 0], "grand master down"); send(0xb0, 2, 127); await frame(); same(levels(), [0, 100]);
       send(0xb0, 3, 10); await frame(); near(levels()[0], 10, 1, "encoder up 10"); send(0xb0, 3, 125); await frame(); near(levels()[0], 7, 1, "encoder down 3");
       send(0xb0, 4, 0); await frame(); same(rgb(1), [255, 0, 0], "colour knob on a white light");
-    } finally { maps.splice(0, maps.length, ...kept); }
+    } finally { window.requestAnimationFrame = redraw; maps.splice(0, maps.length, ...kept); }
   });
 
   test("timecode fires each cue at its time, and locating puts up the right one", () => prefs({ tcSource: "mtc", tcTrigger: true, tcJump: "snap" }, async () => {
