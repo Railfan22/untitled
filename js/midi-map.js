@@ -120,7 +120,9 @@
   let frame = 0;
   const refresh = () => {
     if (frame) return;
-    frame = requestAnimationFrame(() => { frame = 0; window.updateDMX?.(); window.sendToVisualizer?.(); });
+    // The app's own clock: screen redraws stop while the window is minimised,
+    // and a knob still has to reach the lights.
+    frame = LXClock.frame(() => { frame = 0; window.updateDMX?.(); window.sendToVisualizer?.(); });
   };
 
   function level(a, value) {
@@ -133,6 +135,7 @@
         if (!st) continue;
         st[a.attr] = Math.round(value * range);
         if (a.attr === "hue" && Number(st.sat) < 5) st.sat = 100;
+        Object.assign(st, window.withCMY?.(f.id, st, { [a.attr]: st[a.attr] }));
       }
       return refresh();
     }

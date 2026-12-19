@@ -209,7 +209,12 @@ function fxRestore(effect, ids) {
   for (const id of ids) {
     const was = look?.get(id) || effect.before?.get(id);
     const now = typeof window.ensureFixtureState === "function" ? window.ensureFixtureState(id) : null;
-    if (was && now) targets.push([id, { ...now, ...JSON.parse(JSON.stringify(was)) }]);
+    if (!was || !now) continue;
+    const back = { ...now, ...JSON.parse(JSON.stringify(was)) };
+    // An effect can add fine pan and tilt, or strobe; a look without them
+    // means 0.
+    for (const k of ["panf", "tiltf", "strobe"]) if (k in back && !(k in was)) back[k] = 0;
+    targets.push([id, back]);
   }
   if (!targets.length || typeof window.fadeTo !== "function") return;
   window.finishFade?.();

@@ -3,11 +3,11 @@
 /* Palette UI + command bridge. Loaded by index.html after the core console scripts. */
 (function () {
   const FIELD_GROUPS = {
-    Colour: ["hue", "sat", "amber", "uv"],
+    Colour: ["hue", "sat", "light", "w", "amber", "lime", "uv"],
     Intensity: ["intensity", "master"],
     Position: ["pan", "tilt"],
     Beam: ["zoom", "focus", "gobo", "gobo2", "prism", "frost", "iris", "rot", "effect", "speed", "strobe"],
-    General: ["intensity", "hue", "sat", "strobe", "master", "pan", "tilt", "zoom", "focus", "gobo", "gobo2", "prism", "frost", "iris", "rot", "effect", "speed", "amber", "uv"]
+    General: ["intensity", "hue", "sat", "light", "strobe", "master", "pan", "tilt", "zoom", "focus", "gobo", "gobo2", "prism", "frost", "iris", "rot", "effect", "speed", "w", "amber", "lime", "uv"]
   };
   const FIELDS = FIELD_GROUPS.General;
 
@@ -36,13 +36,28 @@
     return (State.fixtures || []).filter(f => State.selected.has(f.id));
   }
 
+  function hueOfCMY(st) {
+    const [r, g, b] = ["cyan", "magenta", "yellow"].map(k => 1 - (Number(st[k]) || 0) / 255);
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    if (d < 0.02) return { hue: 0, sat: 0, light: 100 };
+    const hue = 60 * (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4);
+    return { hue: Math.round(hue), sat: 100, light: Math.round((1 - d / max / 2) * 100) };
+  }
+
   function snapshot(category = "General") {
     state();
     const values = {};
     const fields = FIELD_GROUPS[categoryKey(category)] || FIELDS;
+    // What the selected light is doing; State.current can still hold the last
+    // light that was used.
+    const light = selectedFixtures()[0];
+    const own = { ...State.current, ...(light ? State.fixtureStates?.get(light.id) : {}) };
+    const map = (light && window.getFixtureDefinition?.(light) || {}).map || {};
+    // A CMY light's colour is saved as a hue, so RGB lights can use it too.
+    if (fields.includes("hue") && typeof map.cyan === "number" && typeof map.r !== "number") Object.assign(own, hueOfCMY(own));
     fields.forEach(field => {
-      const value = Number(State.current[field]);
-      if (Number.isFinite(value)) values[field] = value;
+      const value = Number(own[field]);
+      if (own[field] != null && Number.isFinite(value)) values[field] = value;
     });
     return values;
   }
@@ -76,6 +91,7 @@
 
     const values = palette.values || {};
     Object.assign(State.current, values);
+    if (window.withCMY) Object.assign(State.current, window.withCMY(null, State.current, values));
     selectedFixtures().forEach(fixture => {
       let current = typeof window.ensureFixtureState === "function" ? window.ensureFixtureState(fixture.id) : null;
       if (!current) {
@@ -87,7 +103,7 @@
       const own = palette.perFixture?.[fixture.id] || {};
       Object.assign(current, values, own);
       // A hue/sat palette on a CMY-only fixture (e.g. Robe): mix it in CMY.
-      if (!("cyan" in values) && !("cyan" in own) && typeof window.withCMY === "function") Object.assign(current, window.withCMY(fixture.id, current, values));
+      if (!("cyan" in values) && !("cyan" in own) && typeof window.withCMY === "function") Object.assign(current, window.withCMY(fixture.id, current, { ...values, ...own }));
     });
 
     if (typeof window.fadeTo === "function") window.fadeTo(values, Number(window.LXPrefs?.get("paletteFadeMs") ?? 300));

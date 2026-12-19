@@ -397,10 +397,22 @@ function selectGroup(grp){
 // Fixtures that mix colour with cyan/magenta/yellow only (Robe ColorWash,
 // SolaFrame...) ignore hue/sat, so a colour given as hue/sat (typed colour
 // names, the remote) is turned into their CMY values too.
+// A whole new colour (hue and sat) also finishes the job on RGB lights: extra
+// white, amber, lime... LEDs the colour doesn't mention go off, and a colour
+// given without a lightness doesn't keep white's 100 (which shows as white).
+const EXTRA_LEDS=['w','white','amber','lime','uv','cyan'];
 function withCMY(id,state,values){
   if(!('hue' in values||'sat' in values||'light' in values))return state;
   const fixture=State.fixtures.find(f=>f?.id===id);
   const map=(window.getFixtureDefinition?.(fixture)||{}).map||{};
+  state={...state};
+  if(!('light' in values)){
+    if(Number(state.sat??100)<5)state.light=100;
+    else if(Number(state.light??50)>=95)state.light=50;
+  }
+  if('hue' in values&&'sat' in values&&['r','g','b'].every(k=>typeof map[k]==='number')){
+    for(const k of EXTRA_LEDS)if(!(k in values)&&(typeof map[k]==='number'||(k==='white'&&typeof map.w==='number')))state[k]=0;
+  }
   const cmyOnly=['cyan','magenta','yellow'].every(k=>typeof map[k]==='number')&&!['r','g','b'].every(k=>typeof map[k]==='number');
   if(!cmyOnly)return state;
   const h=((Number(state.hue)||0)%360+360)%360,sat=Math.max(0,Math.min(100,Number(state.sat??100)))/100,l=Math.max(0,Math.min(100,Number(state.light??50)))/100;
@@ -414,7 +426,7 @@ function fadeFixtures(ids,values,ms=300){
     const current=window.ensureFixtureState?.(id)||State.fixtureStates.get(id)||cloneState(State.current);
     return [id,withCMY(id,{...cloneState(current),...values},values)];
   });
-  Object.assign(State.current,values);
+  Object.assign(State.current,withCMY(null,{...State.current,...values},values));
   fadeTo?.({},ms,targets);
 }
 function applyColour(col){fadeFixtures(State.selected,col);renderFixtures?.();updateControlsForSelection();}
