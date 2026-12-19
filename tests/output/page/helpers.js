@@ -83,9 +83,10 @@ window.T = (() => {
   const levels = () => State.fixtures.map((f, i) => Math.round(dmx(i + 1, "dimmer")[0] / 2.55));
   const rgb = number => dmx(number, "r", "g", "b");
   const look = (number, values) => { Object.assign(state(number), values); updateDMX(); };
-  const set = (selector, value) => {
+  // The deck redraws a moment after a selection: wait for the control.
+  const set = async (selector, value) => {
+    await until(() => document.querySelector(selector), `no control ${selector}`);
     const input = document.querySelector(selector);
-    ok(input, `no control ${selector}`);
     input.value = value;
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new Event("change", { bubbles: true }));

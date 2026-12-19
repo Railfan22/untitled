@@ -56,10 +56,10 @@ T.suite("Colour and intensity", test => {
 
   test("red, green, blue, white and amber faders each reach their own channel", async () => {
     patch(PAR, FRESNEL); await command("1");
-    set('[data-rgbw-input="r"]', 255); set('[data-rgbw-input="g"]', 0); set('[data-rgbw-input="b"]', 0); set('[data-rgbw-input="w"]', 180);
+    await set('[data-rgbw-input="r"]', 255); await set('[data-rgbw-input="g"]', 0); await set('[data-rgbw-input="b"]', 0); await set('[data-rgbw-input="w"]', 180);
     same(dmx(1, "r", "g", "b", "w"), [255, 0, 0, 180]);
     await command("2");
-    set('input[data-dynamic-control="amber"]', 200);
+    await set('input[data-dynamic-control="amber"]', 200);
     same(dmx(2, "amber", "lime"), [200, 0]);
   });
 
@@ -107,8 +107,7 @@ T.suite("Colour and intensity", test => {
   test("built-in programmes: All off", async () => {
     patch(UV_WASH, "Showtec Performer Profile 700 Q6 (TOUR 13ch)"); await command("2");
     document.querySelector("button[data-tab=custom]").click();
-    await until(() => document.querySelector('input[data-dynamic-control="effect"]'), "no Effect control");
-    set('input[data-dynamic-control="effect"]', 90); set('input[data-dynamic-control="preset"]', 120);
+    await set('input[data-dynamic-control="effect"]', 90); await set('input[data-dynamic-control="preset"]', 120);
     same(dmx(2, "effect", "preset"), [90, 120]);
     document.querySelector(".dynamic-group-off").click();
     same(dmx(2, "effect", "preset"), [0, 0]);
