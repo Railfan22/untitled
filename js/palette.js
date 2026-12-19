@@ -3,11 +3,11 @@
 /* Palette UI + command bridge. Loaded by index.html after the core console scripts. */
 (function () {
   const FIELD_GROUPS = {
-    Colour: ["hue", "sat", "light", "w", "amber", "lime", "uv"],
+    Colour: ["hue", "sat", "light", "mixW", "w", "amber", "lime", "uv"],
     Intensity: ["intensity", "master"],
     Position: ["pan", "tilt"],
     Beam: ["zoom", "focus", "gobo", "gobo2", "prism", "frost", "iris", "rot", "effect", "speed", "strobe"],
-    General: ["intensity", "hue", "sat", "light", "strobe", "master", "pan", "tilt", "zoom", "focus", "gobo", "gobo2", "prism", "frost", "iris", "rot", "effect", "speed", "w", "amber", "lime", "uv"]
+    General: ["intensity", "hue", "sat", "light", "strobe", "master", "pan", "tilt", "zoom", "focus", "gobo", "gobo2", "prism", "frost", "iris", "rot", "effect", "speed", "mixW", "w", "amber", "lime", "uv"]
   };
   const FIELDS = FIELD_GROUPS.General;
 
@@ -89,7 +89,9 @@
     if (!palette) return { ok: false, message: `Palette \"${clean(name)}\" not found.` };
     if (!selectedFixtures().length) return { ok: false, message: "Select at least one fixture before applying a palette." };
 
-    const values = palette.values || {};
+    const values = { ...palette.values };
+    // A palette that sets every LED itself, from before mixW (js/dmx.js).
+    if ("cyan" in values && !("mixW" in values)) values.mixW = 0;
     Object.assign(State.current, values);
     if (window.withCMY) Object.assign(State.current, window.withCMY(null, State.current, values));
     selectedFixtures().forEach(fixture => {

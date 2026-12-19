@@ -56,10 +56,10 @@ T.suite("Command line", test => {
     await command("redo"); same(levels(), [80, 0], "redo");
   });
 
-  for (const [name, expected] of [["red", [255, 0, 0]], ["green", [0, 255, 0]], ["blue", [0, 0, 255]], ["white", [255, 255, 255]], ["yellow", [255, 255, 0]], ["cyan", [0, 255, 255]], ["magenta", [255, 0, 255]], ["orange", [255, 128, 0]]]) {
+  for (const [name, expected] of [["red", [255, 0, 0, 0]], ["green", [0, 255, 0, 0]], ["blue", [0, 0, 255, 0]], ["white", [0, 0, 0, 255]], ["yellow", [255, 255, 0, 0]], ["cyan", [0, 255, 255, 0]], ["magenta", [255, 0, 255, 0]], ["orange", [255, 128, 0, 0]]]) {
     test(`1 ${name}`, async () => {
       pars(2); await command(`1 ${name}`);
-      same([rgb(1), rgb(2)], [expected, [255, 255, 255]]);
+      same([dmx(1, "r", "g", "b", "w"), rgb(2)], [expected, [255, 255, 255]]);
     });
   }
 
@@ -129,7 +129,7 @@ T.suite("Command line", test => {
     for (const n of [1, 2, 3]) look(n, { intensity: 30, hue: 240, sat: 100, light: 50 });
     const before = [...State.dmx];
     await command("1 thru 2"); await command("highlight");
-    same([levels(), rgb(1)], [[100, 100, 30], [255, 255, 255]], "highlight");
+    same([levels(), dmx(1, "r", "g", "b", "w")], [[100, 100, 30], [0, 0, 0, 255]], "highlight");
     await command("next"); same(levels(), [100, 30, 30], "next");
     await command("next"); same(levels(), [30, 100, 30], "next again");
     await command("highlight off"); same([...State.dmx].slice(0, 100), before.slice(0, 100), "after");

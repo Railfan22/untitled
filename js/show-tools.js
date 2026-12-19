@@ -44,9 +44,9 @@
 
   // ------------------------------------------------------- clean up show
 
-  const COLOUR = ["hue", "sat", "light", "r", "g", "b", "w", "amber", "a", "lime", "uv", "cyan", "magenta", "yellow", "colour", "colourr", "colourSlot", "colourSlotFor", "blueMix", "amberMix", "magentaMix", "colmacro", "cto", "cct", "warmWhite", "naturalWhite", "coolWhite"];
+  const COLOUR = ["hue", "sat", "light", "mixW", "r", "g", "b", "w", "amber", "a", "lime", "uv", "cyan", "magenta", "yellow", "colour", "colourr", "colourSlot", "colourSlotFor", "blueMix", "amberMix", "magentaMix", "colmacro", "cto", "cct", "warmWhite", "naturalWhite", "coolWhite"];
   const defOf = f => (typeof window.getFixtureDefinition === "function" ? window.getFixtureDefinition(f) : window.FixtureLibrary?.[f?.name]) || {};
-  const colourCapable = f => COLOUR.filter(k => !["hue", "sat", "light", "colourSlot", "colourSlotFor"].includes(k)).some(k => typeof defOf(f).map?.[k] === "number");
+  const colourCapable = f => COLOUR.filter(k => !["hue", "sat", "light", "mixW", "colourSlot", "colourSlotFor"].includes(k)).some(k => typeof defOf(f).map?.[k] === "number");
 
   // What would go; with apply, takes it out.
   function cleanUp(apply = false) {

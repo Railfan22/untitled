@@ -674,7 +674,7 @@ document.addEventListener("DOMContentLoaded", () => {
         State.fixtureStates.set(fixture.id, state);
       });
       State.current ||= {};
-      Object.assign(State.current, hsl);
+      Object.assign(State.current, hsl, { mixW: 1 });
     }
     // For the CMY wheel (js/controls.js) when RGB lights are selected too.
     window.setWheelColourOn = (fixtures, hue, sat) => setFixtureColour(fixtures, wheelToHsl(hue, sat));

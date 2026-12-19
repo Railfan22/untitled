@@ -74,6 +74,18 @@
   const hasRGB = f => ["r", "g", "b"].every(k => typeof mapOf(f)[k] === "number");
   const hasW = f => typeof mapOf(f).w === "number";
 
+  // The colour faders set the LEDs themselves: what the white LED was doing
+  // for a picked colour becomes its own level, so nothing else moves.
+  function ownLevels(f) {
+    const st = window.ensureFixtureState(f.id);
+    if (!Number(st.mixW)) return;
+    if (hasRGB(f) && hasW(f)) {
+      const [r, g, b, w] = window.rgbwLevels(st, mapOf(f));
+      Object.assign(st, rgbToHsl(r, g, b), { w: Math.round(w) });
+    }
+    st.mixW = 0;
+  }
+
   function buildRGBW() {
     const host = $("controlTabColour");
     if (!host || $("rgbwGroup")) return;
@@ -98,18 +110,18 @@
       card.querySelector(`[data-rgbw-val="${k}"]`).textContent = String(v);
       const fixtures = selectedFixtures();
       if (k === "w") {
-        fixtures.filter(hasW).forEach(f => { window.ensureFixtureState(f.id).w = v; });
+        fixtures.filter(hasW).forEach(f => { ownLevels(f); window.ensureFixtureState(f.id).w = v; });
       } else {
         const now = [..."rgb"].map(c => Number(card.querySelector(`[data-rgbw-input="${c}"]`).value));
         const hsl = rgbToHsl(...now);
         fixtures.filter(f => hasRGB(f) || mapOf(f).colour != null || ["cyan", "magenta", "yellow"].every(c => typeof mapOf(f)[c] === "number"))
-          .forEach(f => Object.assign(window.ensureFixtureState(f.id), hsl));
-        Object.assign(S().current ||= {}, hsl);
+          .forEach(f => { ownLevels(f); Object.assign(window.ensureFixtureState(f.id), hsl); });
+        Object.assign(S().current ||= {}, hsl, { mixW: 0 });
       }
       touched.set(input.closest("[data-lx-keys]"), performance.now());
       window.updateDMX?.();
       window.sendToVisualizer?.();
-      if (k !== "w") window.syncControlsFromSelection?.();
+      window.syncControlsFromSelection?.();
     });
   }
 
@@ -123,8 +135,8 @@
     const f = activeFixture();
     if (!f) return;
     const st = window.ensureFixtureState?.(f.id) || {};
-    const [r, g, b] = hslToRgb(st.hue, st.sat ?? 100, st.light ?? 50);
-    const values = { r, g, b, w: Math.round(Number(st.w ?? st.white ?? 0)) };
+    const [r, g, b, white] = window.rgbwLevels(st, mapOf(f)).map(Math.round);
+    const values = { r, g, b, w: white };
     for (const [k, v] of Object.entries(values)) {
       const input = card.querySelector(`[data-rgbw-input="${k}"]`);
       if (!input || input === document.activeElement && input.matches(":active")) continue;
@@ -219,7 +231,7 @@
     put($("strobe"), $("strobeVal"), st.strobe);
     document.querySelectorAll("#controlPanel input[data-dynamic-control]").forEach(input => put(input, $(`dynamic-${input.dataset.dynamicControl}-val`), st[input.dataset.dynamicControl]));
     // The wheel and the pan/tilt pad redraw through the deck's own code.
-    const key = [st.hue, st.sat, st.light, st.pan, st.tilt].map(v => Math.round((Number(v) || 0) * 10)).join();
+    const key = [st.hue, st.sat, st.light, st.mixW, st.w, st.pan, st.tilt].map(v => Math.round((Number(v) || 0) * 10)).join();
     if (key !== lastLive) { lastLive = key; window.syncControlsFromSelection?.(); }
   }
 
@@ -276,6 +288,9 @@
     const cue = s.cues?.[index];
     if (!cue) { window.log?.(`That cue wasn't found`, "warn"); return false; }
     const map = programmed(index);
+    // Its colours mix their white the way the cue does (mixW, js/dmx.js).
+    const look = window.getCueTarget(cue).fixtureMap;
+    map.forEach((part, id) => { if (["hue", "sat", "light", "w"].some(k => k in part)) part.mixW = Number(look.get(id)?.mixW) || 0; });
     if (!map.size) { window.log?.(`Cue ${window.cueLabel(index)} doesn't program anything to insert`, "warn"); return false; }
     window.clearProgrammer?.({ insert: { index, map } });
     s.selected = new Set(map.keys());
