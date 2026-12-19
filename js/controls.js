@@ -156,14 +156,25 @@
       tab: "custom",
       rows: [
         { type: "single", key: "rot", label: "Rotation" },
-        { type: "single", key: "effect", label: "Effect" },
-        { type: "single", key: "speed", label: "Speed" },
-        { type: "single", key: "macro", label: "Macro" },
-        { type: "single", key: "preset", label: "Preset" },
         { type: "single", key: "shake", label: "Shake" },
         { type: "single", key: "mode", label: "Mode" },
-        { type: "single", key: "zone", label: "Zone" },
-        { type: "single", key: "colmacro", label: "Colour Macro" }
+        { type: "single", key: "zone", label: "Zone" }
+      ]
+    },
+    {
+      // The light's own programmes (Showtec, Chauvet…): anything above 0
+      // starts a built-in colour change or effect that takes over from the
+      // colour you set, so they're grouped, explained, and can all go off.
+      title: "Built-in programmes",
+      tab: "custom",
+      note: "The light's own colour changes and effects. Anything above 0 takes over from your colour — leave at 0 unless you want them.",
+      offKeys: ["colmacro", "macro", "effect", "preset", "speed"],
+      rows: [
+        { type: "single", key: "colmacro", label: "Colours", title: "Colour macro" },
+        { type: "single", key: "macro", label: "Macro" },
+        { type: "single", key: "effect", label: "Effect" },
+        { type: "single", key: "preset", label: "Preset" },
+        { type: "single", key: "speed", label: "Speed" }
       ]
     }
   ];
@@ -982,13 +993,47 @@
       heading.className = "dynamic-group-heading";
       heading.textContent = group.title;
       card.appendChild(heading);
+      if (group.offKeys) {
+        const off = document.createElement("button");
+        off.type = "button";
+        off.className = "btn-secondary dynamic-group-off";
+        off.textContent = "All off";
+        off.title = "Set every built-in programme on the selected lights to 0";
+        off.addEventListener("click", () => {
+          const lights = getSelectedFixtures();
+          window.LXFixtureInfo?.act?.("deck", "Control Deck", "Built-in programmes: All off", 1500, lights.map(f => f.id));
+          for (const fixture of lights) {
+            const map = getDefinition(fixture)?.map || {};
+            const state = window.ensureFixtureState?.(fixture.id);
+            if (state) for (const key of group.offKeys) if (typeof map[key] === "number") state[key] = 0;
+          }
+          window.updateDMX?.();
+          window.sendToVisualizer?.();
+          window.syncControlsFromSelection?.();
+          card.querySelectorAll("input[data-dynamic-control]").forEach(input => {
+            input.value = "0";
+            const out = document.getElementById(`dynamic-${input.dataset.dynamicControl}-val`);
+            if (out) out.textContent = "0";
+          });
+          window.log?.(`Built-in programmes off on ${lights.length} light${lights.length === 1 ? "" : "s"}`, "ok");
+        });
+        heading.appendChild(off);
+      }
+      if (group.note) {
+        const note = document.createElement("div");
+        note.className = "dynamic-group-note";
+        note.textContent = group.note;
+        card.appendChild(note);
+      }
 
       for (const row of resolvedRows) {
         const rowEl = document.createElement("div");
         rowEl.className = "dynamic-row";
 
         if (row.type === "single") {
-          rowEl.appendChild(buildDynamicField(row.key, row.label));
+          const field = buildDynamicField(row.key, row.label);
+          if (row.title) field.title = row.title;
+          rowEl.appendChild(field);
           activeKeys.push(row.key);
         } else {
           const rowLabel = document.createElement("span");
