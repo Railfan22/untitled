@@ -343,14 +343,10 @@
   }
 
   function install() {
-    const previous = window.parseCommand;
-    if (typeof previous !== "function") return setTimeout(install, 300);
-    const wrapped = function (raw) {
+    LXCommands.use("fast-programming", previous => function (raw) {
       try { if (handle(raw)) return; } catch (error) { say(`That didn't work: ${error.message}`, "error"); return; }
       return previous.apply(this, arguments);
-    };
-    Object.assign(wrapped, previous);
-    window.parseCommand = wrapped; // once, never re-wrapped
+    });
   }
   // (js/command-line.js, in front of everything, asks handle() first too.)
   if (document.readyState === "complete") install(); else window.addEventListener("load", install, { once: true });

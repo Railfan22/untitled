@@ -64,7 +64,7 @@ const ROOM_REFLECTANCE = 0.25;
 // spill off the stage. Enough to make out the stage, drapes and rig.
 const ROOM_GLOW = 1.2;
 
-// Quality presets. "Auto" starts at High on a Mac (Medium elsewhere) and moves
+// Quality presets. "Auto" starts at Medium and moves
 // down (or up) with the frame rate. The big costs are pixels (resolution),
 // steps through the haze per beam pixel, and shadows.
 //
@@ -74,7 +74,6 @@ const ROOM_GLOW = 1.2;
 // same, so Auto changing level only changes sharpness, never which lights
 // light the stage. Ultra draws every frame at the screen's full resolution
 // (Retina), with beams at near full resolution and soft shadows.
-const IS_MAC = /Mac/.test(navigator.platform || navigator.userAgent || "");
 const DPR = window.devicePixelRatio || 1;
 const QUALITY = {
   low: { label: "Low", pixelRatio: 0.75, beamResolution: 0.25, steps: 10, pool: 8, shadows: 1, shadowSize: 512, bloom: false },
@@ -83,7 +82,9 @@ const QUALITY = {
   ultra: { label: "Ultra", pixelRatio: Math.min(DPR, 2), beamResolution: 0.7, steps: 40, pool: "all", shadows: 6, shadowSize: 2048, bloom: true, softShadows: true, everyFrame: true }
 };
 const LEVELS = ["low", "medium", "high", "ultra"];
-const AUTO_START = IS_MAC ? "high" : "medium";
+// Auto starts at Medium (smooth on most laptops) and steps up while there's
+// room, never above a level it has already found too slow (autoCeiling).
+const AUTO_START = "medium";
 let quality = "medium";
 let beamResolution = QUALITY.medium.beamResolution;
 
@@ -95,7 +96,7 @@ const VIEWS = {
 };
 // Beams only show in haze, as in a real room: with no hazer, fog machine or
 // room haze there are no beams, just the light landing on stage.
-const DEFAULT_SETTINGS = { house: false, work: false, grid: false, targets: true, haze: 0, exposure: 0, curtain: 1, quality: IS_MAC ? "ultra" : "auto" };
+const DEFAULT_SETTINGS = { house: false, work: false, grid: false, targets: true, haze: 0, exposure: 0, curtain: 1, quality: "auto" };
 
 // --- Renderer and scene -------------------------------------------------
 
@@ -156,6 +157,7 @@ onPictureReady(() => wake(600));
 onLiveChange(() => { wake(600); window.LXViz?.builder?.liveChanged(); });
 const atmosphere = new Atmosphere(shared);
 window.__atmosphere = atmosphere; // for tests: how much haze is in the room
+window.__viz = { scene, camera, THREE }; // for tests and the test bench (tests/viz-harness.html)
 const lightPool = new LightPool(scene);
 const bounce = new THREE.HemisphereLight(0x000000, 0x000000, 1);
 scene.add(bounce);
@@ -374,8 +376,13 @@ const settings = () => {
   // Layouts from before beams came from haze kept 55% room haze and a Beams switch.
   if (saved.hazeFromMachines !== true) { saved.haze = 0; saved.hazeFromMachines = true; if (layout.settings) layout.settings = { ...layout.settings, haze: 0, hazeFromMachines: true }; }
   delete saved.beams;
-  // Shows from before Ultra: on a Mac, Ultra once (pick another and it sticks).
-  if (IS_MAC && saved.qualityUltra !== true) { saved.quality = "ultra"; saved.qualityUltra = true; if (layout.settings) layout.settings = { ...layout.settings, quality: "ultra", qualityUltra: true }; }
+  // An earlier version put every show on a Mac on Ultra, which runs at about
+  // 15 fps with a full rig: those shows go to Auto once (pick another and it sticks).
+  if (saved.qualityAuto !== true) {
+    if (saved.qualityUltra === true && saved.quality === "ultra") saved.quality = "auto";
+    saved.qualityAuto = true;
+    if (layout.settings) layout.settings = { ...layout.settings, quality: saved.quality ?? "auto", qualityAuto: true };
+  }
   return { ...DEFAULT_SETTINGS, ...saved, beams: true };
 };
 // With the real specs of known fixtures filled in (js/visualizer/known-fixtures.js).
@@ -383,6 +390,11 @@ const definitionOf = fixture => withKnownSpecs(library[fixture?.name] || fixture
 
 const exposureText = ev => { ev = Number(ev) || 0; return ev === 0 ? "0" : `${ev > 0 ? "+" : "−"}${Math.abs(ev).toFixed(1)}`; };
 function setStatus(text) { $("status").textContent = text; }
+let missingProfiles = 0;
+function showFixtureCount() {
+  const n = fixtures.size + (ball ? 1 : 0);
+  setStatus(`${n} fixture${n === 1 ? "" : "s"}${missingProfiles ? ` · ${missingProfiles} without a profile` : ""}`);
+}
 
 function showCurtain() {
   const b = $("curtain");
@@ -467,7 +479,8 @@ function rebuild() {
   shared.shadowsDirty = true;
   wake(1000);
   const missing = patch.length - entries.length;
-  setStatus(`${fixtures.size + (ball ? 1 : 0)} fixture${fixtures.size + (ball ? 1 : 0) === 1 ? "" : "s"}${missing ? ` · ${missing} without a profile` : ""}`);
+  missingProfiles = missing;
+  showFixtureCount();
 }
 
 // Positions and aims of everything, so adding a fixture later never moves the others.
@@ -586,18 +599,26 @@ function animating() {
 // seconds spent drawing continuously count (idle 10 fps isn't "slow").
 let slowSeconds = 0;
 let fastSeconds = 0;
+let autoCeiling = LEVELS.length - 1; // the highest level Auto may go back up to
+let raisedSeconds = 0; // seconds left to prove a level Auto has just stepped up to
+let slowWarning = false; // the status line is showing the "running slowly" hint
 function adjustQuality(fps) {
   if (settings().quality !== "auto") {
     // Chosen by hand: never changed behind your back, but say if it's struggling.
     slowSeconds = fps < 20 ? slowSeconds + 1 : 0;
-    if (slowSeconds === 5 && quality !== "low") setStatus(`${QUALITY[quality].label} is running slowly on this computer (${Math.round(fps)} fps) — try ${QUALITY[LEVELS[LEVELS.indexOf(quality) - 1]].label} or Auto in Quality`);
+    if (slowSeconds === 5 && quality !== "low") slowWarning = true, setStatus(`${QUALITY[quality].label} is running slowly on this computer (${Math.round(fps)} fps) — try ${QUALITY[LEVELS[LEVELS.indexOf(quality) - 1]].label} or Auto in Quality`);
     return;
   }
-  slowSeconds = fps < 26 ? slowSeconds + 1 : 0;
+  // Just stepped up: the new level has to stay smooth (40+ fps), or Auto goes
+  // back down — a sharper picture isn't worth a jerky one.
+  if (raisedSeconds > 0) raisedSeconds--;
+  slowSeconds = fps < (raisedSeconds > 0 ? 40 : 26) ? slowSeconds + 1 : 0;
   fastSeconds = fps > 55 ? fastSeconds + 1 : 0;
   const index = LEVELS.indexOf(quality);
-  if (slowSeconds >= 3 && index > 0) applyQuality(LEVELS[index - 1]);
-  else if (fastSeconds >= 8 && index < LEVELS.length - 1) applyQuality(LEVELS[index + 1]);
+  // Too slow here: step down, and don't come back up to this level (that
+  // made Auto swing between two levels every few seconds).
+  if (slowSeconds >= 3 && index > 0) { autoCeiling = Math.min(autoCeiling, index - 1); raisedSeconds = 0; applyQuality(LEVELS[index - 1]); }
+  else if (fastSeconds >= 8 && index < autoCeiling) { applyQuality(LEVELS[index + 1]); raisedSeconds = 8; }
 }
 
 function countFrame(now) {
@@ -1126,6 +1147,17 @@ function setBarHidden(on) {
   try { localStorage.setItem("vizBarHidden", on ? "1" : "0"); } catch (_) {}
 }
 $("hideBar").addEventListener("click", () => setBarHidden(true));
+// More: room, split views and tools, so the bar stays one row.
+function setMoreOpen(open) {
+  $("moreMenu").hidden = !open;
+  $("moreButton").classList.toggle("on", open);
+  $("moreButton").setAttribute("aria-expanded", String(open));
+}
+$("moreButton").addEventListener("click", event => { event.stopPropagation(); setMoreOpen($("moreMenu").hidden); });
+document.addEventListener("pointerdown", event => { if (!$("moreMenu").hidden && !event.target.closest(".more-wrap")) setMoreOpen(false); });
+document.addEventListener("keydown", event => { if (event.key === "Escape" && !$("moreMenu").hidden) setMoreOpen(false); });
+// Tools that open something of their own close the menu behind them.
+for (const id of ["buildMode", "pictureButton", "recordButton", "lightsButton", "plotButton", "measureMode", "aimMode"]) $(id).addEventListener("click", () => setMoreOpen(false));
 $("showBar").addEventListener("click", () => setBarHidden(false));
 try { setBarHidden(localStorage.getItem("vizBarHidden") === "1"); } catch (_) {}
 for (const key of ["house", "work", "grid", "targets"]) $(key).addEventListener("click", () => toggle(key));
@@ -1135,6 +1167,8 @@ document.querySelectorAll("[data-view]").forEach(button => button.addEventListen
 $("quality").addEventListener("change", () => {
   const choice = $("quality").value;
   layout.settings = { ...settings(), quality: choice };
+  autoCeiling = LEVELS.length - 1; // a fresh start for Auto
+  if (slowWarning) { slowWarning = false; showFixtureCount(); }
   applyQuality(choice === "auto" ? AUTO_START : choice);
   saveLayout();
   wake();

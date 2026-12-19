@@ -537,16 +537,10 @@
     }
     return false;
   }
-  (function install() {
-    const previous = window.parseCommand;
-    if (typeof previous !== "function") return setTimeout(install, 300);
-    const wrapped = function (raw) {
-      try { if (command(raw)) return; } catch (e) { say(`Cue command failed: ${e.message}`, "error"); return; }
-      return previous.apply(this, arguments);
-    };
-    Object.assign(wrapped, previous);
-    window.parseCommand = wrapped; // once, never re-wrapped
-  })();
+  LXCommands.use("cue-inspector", previous => function (raw) {
+    try { if (command(raw)) return; } catch (e) { say(`Cue command failed: ${e.message}`, "error"); return; }
+    return previous.apply(this, arguments);
+  });
 
   // ----------------------------------------------------------------- boot
 

@@ -564,9 +564,8 @@
     return want;
   }
   function installCommand() {
-    if (window.__autoCreateCommandInstalled || typeof window.parseCommand !== "function") return;
-    const previous = window.parseCommand;
-    window.parseCommand = function (raw) {
+    if (window.__autoCreateCommandInstalled) return;
+    LXCommands.use("auto-create", previous => function (raw) {
       const m = /^\s*auto\s*-?\s*create\b(.*)$/i.exec(String(raw || ""));
       if (m) {
         const want = parseWhat(m[1]);
@@ -574,7 +573,7 @@
         return run(want);
       }
       return previous.apply(this, arguments);
-    };
+    });
     window.__autoCreateCommandInstalled = true;
   }
 

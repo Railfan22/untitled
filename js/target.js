@@ -250,10 +250,8 @@
   ];
 
   function installCommands(){
-    const current=window.parseCommand; if(typeof current!=="function")return;
-    if(window.__targetWrappedParseCommand)return; // once: re-wrapping whenever another layer was on top stacked wrappers without end
-    const previous=current;
-    window.parseCommand=function(raw){
+    if(window.__targetWrappedParseCommand)return;
+    LXCommands.use("target",previous=>function(raw){
       const command=clean(raw);
       const parsed=splitTargetCommand(command);
       if(parsed){
@@ -263,8 +261,8 @@
       }
       if(/^targets$/i.test(command)){const items=list();return window.log?.(items.length?items.map((t,i)=>`${i+1}: ${t.name}`).join(", "):"No targets saved","ok");}
       return previous.apply(this,arguments);
-    };
-    window.__targetWrappedParseCommand=window.parseCommand;
+    });
+    window.__targetWrappedParseCommand=true;
     if(Array.isArray(window.commandDefs)) TARGET_COMMANDS.forEach(([cmd,hint])=>{if(!window.commandDefs.some(x=>x&&x.cmd===cmd))window.commandDefs.push({cmd,hint});});
   }
 

@@ -371,11 +371,9 @@
 
   let installed = false;
   function install() {
-    const previous = window.parseCommand;
     if (installed) return true;
-    if (typeof previous !== "function" || previous.__lxCommandLine) return false;
     installed = true;
-    const wrapped = function (rawCommand) {
+    LXCommands.use("command-line", previous => function (rawCommand) {
       const raw = String(rawCommand ?? "").trim();
       const c = raw.toLowerCase();
       let m;
@@ -447,9 +445,7 @@
       }
       if (!QUIET.test(c)) remember(raw);
       return previous.apply(this, arguments);
-    };
-    wrapped.__lxCommandLine = true;
-    window.parseCommand = wrapped;
+    });
     return true;
   }
 

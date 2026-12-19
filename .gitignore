@@ -7,3 +7,6 @@ repomix-output.xml
 remote-ios/build/
 remote-ios/*.xcodeproj/
 remote-ios/LXRemote/Info.plist
+
+# Local copy of a real show rig, used by tests/viz-harness.html
+tests/.local-rig.json

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Visualiser test bench</title>
+<style>
+  body { font: 13px system-ui, sans-serif; background: #111; color: #ddd; padding: 16px; }
+  button { margin: 4px; padding: 8px 12px; }
+  body { margin: 0; padding: 0; overflow: hidden; }
+  #panel { position: fixed; left: 8px; bottom: 8px; z-index: 10; max-width: 560px; padding: 6px 8px; background: rgba(0,0,0,.75); border-radius: 8px; }
+  #panel h2, #panel p { display: none; }
+  #panel button { margin: 2px; padding: 4px 8px; font-size: 11px; }
+  #log { color: #8a8; font-size: 11px; white-space: pre-wrap; }
+  iframe { position: fixed; inset: 0; width: 100vw; height: 100vh; border: 0; }
+</style>
+</head>
+<body>
+<iframe id="frame" title="Visualiser"></iframe>
+<div id="panel">
+<h2>Visualiser test bench</h2>
+<p>Opens the real visualiser and plays the console's part: sends a rig and DMX looks to it.
+Rig: <code>tests/.local-rig.json</code> (a copy of a show's fixtures and visualiser layout) if there is one, otherwise a small demo rig.</p>
+<button id="open">Open visualiser</button>
+<div id="looks"></div>
+<label>Haze <input id="haze" type="range" min="0" max="1" step="0.05" value="0.4"></label>
+<div id="log"></div>
+</div>
+<script src="../js/fixtures.js"></script>
+<script>
+const log = text => document.getElementById("log").textContent = text;
+const library = window.FixtureLibrary || {};
+let rig = null, viz = null, dmx = new Uint8Array(512 * 4), timer = null;
+
+const DEMO = {
+  fixtures: [
+    ...[1, 2, 3, 4].map(n => ({ id: "par" + n, name: "Showtec Compact Par 18 Q4 (10ch)", uni: 1, addr: 1 + (n - 1) * 10, fixtureNumber: n })),
+    ...[5, 6, 7, 8].map(n => ({ id: "mh" + n, name: "Generic RGBW Moving Head (14ch - Home Fixture)", uni: 1, addr: 100 + (n - 5) * 14, fixtureNumber: n }))
+  ],
+  visualizer: null
+};
+
+async function loadRig() {
+  try { const r = await fetch(".local-rig.json"); if (r.ok) return await r.json(); } catch (_) {}
+  return DEMO;
+}
+
+function set(fixture, key, value) {
+  const spec = library[fixture.name];
+  const offset = spec?.map?.[key];
+  if (offset == null) return false;
+  const base = (fixture.uni - 1) * 512 + fixture.addr - 1;
+  dmx[base + offset] = Math.max(0, Math.min(255, Math.round(value)));
+  return true;
+}
+function level(fixture, v) { set(fixture, "dimmer", v) || set(fixture, "intensity", v); set(fixture, "dimmerFine", 0); }
+function colour(fixture, [r, g, b]) {
+  set(fixture, "r", r); set(fixture, "g", g); set(fixture, "b", b);
+  const white = Math.min(r, g, b);
+  set(fixture, "w", white * 0.6); set(fixture, "a", 0); set(fixture, "l", 0);
+  // White-only lights (tungsten-style LEDs): warm white, a touch of natural white.
+  set(fixture, "warmWhite", Math.max(r, g, b)); set(fixture, "naturalWhite", white * 0.5);
+}
+
+const LOOKS = {
+  "Blackout": () => {},
+  "Warm full stage": () => rig.fixtures.forEach(f => { level(f, 255); colour(f, [255, 190, 120]); }),
+  "Blue + amber": () => rig.fixtures.forEach((f, i) => { level(f, 255); colour(f, i % 2 ? [20, 60, 255] : [255, 140, 20]); }),
+  "Rainbow": () => rig.fixtures.forEach((f, i) => { level(f, 255); const h = i / rig.fixtures.length; colour(f, hsv(h)); }),
+  "Half level": () => rig.fixtures.forEach(f => { level(f, 128); colour(f, [255, 255, 255]); }),
+  "One light": () => { const f = rig.fixtures[0]; level(f, 255); colour(f, [255, 255, 255]); },
+  "Movers sweep (animated)": "sweep",
+  "Chase (animated)": "chase"
+};
+function hsv(h) { const k = n => (n + h * 6) % 6; const f = n => 255 * (1 - Math.max(0, Math.min(k(n), 4 - k(n), 1))); return [f(5), f(3), f(1)]; }
+
+function apply(name) {
+  clearInterval(timer); timer = null;
+  dmx = new Uint8Array(512 * 4);
+  const look = LOOKS[name];
+  if (look === "sweep" || look === "chase") {
+    const start = performance.now();
+    timer = setInterval(() => {
+      dmx = new Uint8Array(512 * 4);
+      const t = (performance.now() - start) / 1000;
+      rig.fixtures.forEach((f, i) => {
+        if (look === "chase") {
+          const on = Math.floor(t * 4) % rig.fixtures.length === i;
+          level(f, on ? 255 : 0); colour(f, hsv((t / 8) % 1));
+        } else {
+          level(f, 255); colour(f, hsv(i / rig.fixtures.length));
+          set(f, "pan", 128 + 60 * Math.sin(t + i)); set(f, "tilt", 110 + 40 * Math.cos(t * 0.7 + i));
+        }
+      });
+      send();
+    }, 25);
+  } else look();
+  send();
+  log(`Look: ${name}`);
+}
+function send() { if (viz && !viz.closed) viz.postMessage({ type: "DMX_UPDATE", dmx: Array.from(dmx) }, "*"); }
+function sendLayout() {
+  const layout = JSON.parse(JSON.stringify(rig.visualizer || { version: 2, positions: {}, aims: {}, settings: {} }));
+  layout.settings = { ...(layout.settings || {}), haze: Number(document.getElementById("haze").value), hazeFromMachines: true, curtain: 1 };
+  viz.postMessage({ type: "LOAD_LAYOUT", layout }, "*");
+}
+
+window.addEventListener("message", e => {
+  if (e.data?.type === "VISUALIZER_READY") {
+    if (e.source !== window) viz = e.source;
+    viz.postMessage({ type: "SYNC_FIXTURES", fixtures: rig.fixtures, fixtureLibrary: library }, "*");
+    sendLayout();
+    send();
+    log(`Visualiser ready: ${rig.fixtures.length} fixtures, ${Object.keys(library).length} library entries`);
+  }
+});
+
+(async () => {
+  rig = await loadRig();
+  const looks = document.getElementById("looks");
+  for (const name of Object.keys(LOOKS)) {
+    const b = document.createElement("button"); b.textContent = name; b.onclick = () => apply(name); looks.appendChild(b);
+  }
+  // The visualiser runs in a frame here (pop-ups lose their opener in some
+  // browsers), or in a pop-up with ?popup. A frame can't tell us it's ready,
+  // so we send the rig once it has loaded and again a moment later.
+  const frame = document.getElementById("frame");
+  const greet = () => window.postMessage({ type: "VISUALIZER_READY" }, "*");
+  document.getElementById("open").onclick = () => {
+    if (location.search.includes("popup")) { viz = window.open("../visualizer.html", "visualizer", "width=1440,height=900"); return; }
+    frame.onload = () => { viz = frame.contentWindow; setTimeout(greet, 800); setTimeout(greet, 2500); };
+    frame.src = "../visualizer.html";
+  };
+  document.getElementById("haze").oninput = () => viz && sendLayout();
+  window.harness = { apply, sendLayout, get viz() { return viz; } };
+  log(`Rig loaded: ${rig.fixtures.length} fixtures`);
+})();
+</script>
+</body>
+</html>

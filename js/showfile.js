@@ -662,19 +662,14 @@ try { window.initFixtureStates?.(); } catch (_) {}
   }
 
   function installParserFallback() {
-    const current = window.parseCommand;
-    if (typeof current !== "function" || current.__lxShowFiles) return false;
-    const wrapped = function (raw) {
+    LXCommands.use("showfile", current => function (raw) {
       const command = String(raw ?? "").trim();
       if (isShowCommand(command)) {
         void executeShowCommand(command);
         return;
       }
       return current.apply(this, arguments);
-    };
-    wrapped.__lxShowFiles = true;
-    wrapped.__lxShowFilesOriginal = current;
-    window.parseCommand = wrapped;
+    });
     return true;
   }
 
@@ -787,6 +782,16 @@ try { window.initFixtureStates?.(); } catch (_) {}
   function reinstallCustomFixtures() {
     try { window.LXFixtureEditor?.install?.(); } catch (_) {}
     try { window.renderLibrary?.(); } catch (_) {}
+    // restoreShow worked out the output, the controls and the visualiser
+    // before these profiles were back, so lights using them (every FLX
+    // import, anything from the fixture editor) were skipped: the rig sat
+    // dark until the first command, which then flashed the saved look for a
+    // frame. Do it again now the profiles are here.
+    try { window.renderFixtures?.(); } catch (_) {}
+    try { window.buildControls?.(); } catch (_) {}
+    try { window.updateControlVisibility?.(); } catch (_) {}
+    try { window.updateDMX?.(); } catch (_) {}
+    try { window.sendToVisualizer?.(); } catch (_) {}
   }
 
   document.addEventListener("lx-show-loaded", () => {

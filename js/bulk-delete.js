@@ -112,9 +112,7 @@
   }
 
   function install() {
-    if (typeof window.parseCommand !== "function") return setTimeout(install, 50);
-    const original = window.parseCommand;
-    window.parseCommand = function bulkDeleteWrapper(raw) {
+    LXCommands.use("bulk-delete", original => function bulkDeleteWrapper(raw) {
       const c = String(raw || "").trim().toLowerCase().replace(/\s+/g, " ");
       const m = c.match(/^(?:delete|del|remove)\s+(cue|palette|group|effect|chase)s?\s+(.+)$/);
       if (m) {
@@ -125,7 +123,7 @@
         if (many && (/^(all|everything)$/.test(what) || numbers(what))) { run(m[1], what); return true; }
       }
       return original.apply(this, arguments);
-    };
+    });
   }
   install();
 })();

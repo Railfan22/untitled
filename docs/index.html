@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Light Spark</title>
+<meta name="claude:search" content="Landing page for Light Spark, a free lighting console for Mac and Windows with a live 3D visualiser. It shows the visualiser lighting a theatre stage, lists what the console does for theatre shows and DJ sets, and has download buttons. Dark stage-lit look, like a product website for show-control software.">
+<meta name="description" content="Light Spark is a free lighting console for Mac and Windows, with a live 3D visualiser, cues, effects and lights that follow the music from Serato.">
+<link rel="icon" href="images/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#07090b;--panel:#0f1417;--line:#1e282d;--ink:#e8eef0;--muted:#93a1a6;--spark:#19d6a3;--blue:#5b9cff}
+:root[data-theme=light]{color-scheme:dark}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+img{max-width:100%;display:block}
+a{color:var(--spark)}
+h1,h2,h3{font-family:Archivo,Inter,system-ui,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(36px,5.5vw,56px);font-weight:800;letter-spacing:-.01em}
+h2{font-size:clamp(28px,3.6vw,40px);font-weight:800}
+h3{font-size:19px;font-weight:500;margin-bottom:6px}
+.wrap{max-width:1240px;margin:0 auto;padding-inline:max(5vw,16px)}
+nav{position:sticky;top:0;z-index:5;background:rgba(7,9,11,.85);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:20px;height:60px}
+.logo{display:flex;align-items:center;gap:10px;font:800 18px Archivo,sans-serif;letter-spacing:.06em;color:var(--ink);text-decoration:none}
+.logo img{width:28px;height:28px;border-radius:7px}
+.logo b{color:var(--blue);font-weight:800}
+nav .links{display:flex;gap:18px;margin-left:auto}
+nav .links a{color:var(--muted);text-decoration:none;font-size:15px}
+nav .links a:hover{color:var(--ink)}
+@media(max-width:620px){nav .links a.opt{display:none}}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 20px;border-radius:10px;font:600 16px Inter,sans-serif;text-decoration:none;border:1px solid var(--line)}
+.btn.go{background:var(--spark);color:#03140e;border-color:var(--spark)}
+.btn.alt{color:var(--ink);background:var(--panel)}
+.btn:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.hero{position:relative;min-height:min(86vh,760px);display:flex;align-items:flex-end;background:#000 url(images/hero.jpg) center 35%/cover no-repeat}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,var(--bg) 4%,rgba(7,9,11,.55) 38%,rgba(7,9,11,0) 70%)}
+.hero .wrap{position:relative;z-index:1;width:100%;padding-block:48px}
+.hero p{font-size:clamp(17px,1.8vw,20px);max-width:36em;color:#cfd8db;margin:16px 0 24px}
+.cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.cta small{color:var(--muted);font-size:14px}
+section{padding-block:clamp(48px,7vw,96px)}
+.lead{color:var(--muted);max-width:40em;margin:12px 0 0;font-size:17px}
+.grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));margin-top:36px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px}
+.card p{margin:0;color:var(--muted)}
+.shots{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));margin-top:36px}
+figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+figure img{aspect-ratio:16/10;object-fit:cover;width:100%}
+figcaption{padding:14px 18px;color:var(--muted);font-size:15px}
+.band{background:linear-gradient(180deg,#0b1915,#07090b)}
+.steps{display:grid;gap:14px;margin-top:32px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+.step{border-left:3px solid var(--spark);padding:4px 0 4px 16px}
+.step b{display:block;font-family:Archivo,sans-serif;font-size:18px;margin-bottom:4px}
+.step span{color:var(--muted)}
+.dl{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));margin-top:32px}
+.dl .card{display:flex;flex-direction:column;gap:14px}
+.dl .card .btn{align-self:flex-start}
+.note{color:var(--muted);font-size:14px;margin-top:20px;max-width:60em}
+footer{border-top:1px solid var(--line);padding-block:28px;color:var(--muted);font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between}
+</style>
+</head>
+<body>
+<nav>
+  <div class="wrap">
+    <a class="logo" href="#top"><img src="images/icon.png" alt="">LIGHT<b>SPARK</b></a>
+    <div class="links">
+      <a class="opt" href="#features">Features</a>
+      <a class="opt" href="#visualiser">Visualiser</a>
+      <a href="#download">Download</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <h1>A lighting console you<br>can see before the show</h1>
+    <p>Light Spark runs your lights from a Mac or Windows laptop, with cues, effects and a live 3D visualiser of your stage. Plan a whole rig at home, then plug in a USB DMX adaptor or Art-Net node at the venue.</p>
+    <div class="cta">
+      <a class="btn go" href="#download">Download free</a>
+      <a class="btn alt" href="https://github.com/Olliebobsg123/untitled">Source on GitHub</a>
+    </div>
+  </div>
+</header>
+
+<section id="features">
+  <div class="wrap">
+    <h2>Theatre shows and DJ sets from one app</h2>
+    <p class="lead">Build cues for a musical in the afternoon and run a dance floor at night. Everything is saved in one show file.</p>
+    <div class="grid" id="featureGrid"></div>
+  </div>
+</section>
+
+<section id="visualiser" class="band">
+  <div class="wrap">
+    <h2>The visualiser shows what the audience will see</h2>
+    <p class="lead">Every light in your patch hangs on its bar in a 3D theatre. Beams show in haze, pools land where the lights are focused, and the picture follows the console as you run cues.</p>
+    <div class="shots">
+      <figure><img src="images/wash.jpg" alt="Visualiser view from the back of the house: a stage lit in warm white with beams in haze" loading="lazy"><figcaption>From front of house: a 32-light school rig in warm white.</figcaption></figure>
+      <figure><img src="images/rainbow.jpg" alt="The same rig in rainbow colours, each light a different colour" loading="lazy"><figcaption>The same rig in rainbow colours, one light at a time from the console.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>From empty laptop to lit stage</h2>
+    <div class="steps" id="steps"></div>
+  </div>
+</section>
+
+<section id="download" class="band">
+  <div class="wrap">
+    <h2>Download Light Spark</h2>
+    <p class="lead">Free. Every change to the app is built automatically and published as the latest build.</p>
+    <div class="dl">
+      <div class="card">
+        <h3>Windows 10 and 11</h3>
+        <p>The installer keeps itself up to date and never restarts during a show.</p>
+        <a class="btn go" href="https://github.com/Olliebobsg123/untitled/releases/download/latest-build/Lighting-Console-x64.exe">Download installer</a>
+        <a href="https://github.com/Olliebobsg123/untitled/releases/download/latest-build/Lighting-Console-portable.exe">Portable version for a USB stick</a>
+      </div>
+      <div class="card">
+        <h3>Mac</h3>
+        <p>The first time, open it with right-click, then Open.</p>
+        <a class="btn go" href="https://github.com/Olliebobsg123/untitled/releases/tag/latest-build">Download for Mac</a>
+      </div>
+    </div>
+    <p class="note">Light Spark isn't signed with a paid certificate yet, so Windows SmartScreen and macOS Gatekeeper warn you the first time. On Windows, choose More info, then Run anyway. It's a student project, still young: test your show on it before the night.</p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>Light Spark, by Oliver Grainger</span>
+    <a href="https://github.com/Olliebobsg123/untitled/issues">Report a problem</a>
+  </div>
+</footer>
+
+<script>
+{
+  const esc = s => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const features = [
+    ["Cues, chases and effects", "Record cues with fades, build chases, and run ready-made effects like pulse, rainbow and candle flicker across any group."],
+    ["A real fixture library", "Profiles for Showtec, Chauvet and generic fixtures, with their true beam angles and brightness. Add your own in the fixture editor."],
+    ["Lights that follow the music", "Light Spark picks up the tempo from Serato DJ Pro and Ableton Link, or listens to a sound input, so effects land on the beat."],
+    ["Runs alongside QLab", "Fire lighting cues from QLab, follow LTC timecode, or lay cues on a song's waveform in the timeline."],
+    ["Art-Net, sACN and USB DMX", "Send to network nodes or a USB DMX adaptor, on several universes at once."],
+    ["Your phone as a remote", "LX Remote for iPhone fires cues and moves pan and tilt while you walk the stage."],
+    ["Backup consoles", "Run a second laptop as a backup or mirror, so a crash doesn't end the show."],
+    ["Opens Zero 88 shows", "Import a ZerOS show file from an FLX, ORB or Solution desk and carry on in Light Spark."],
+    ["MIDI controllers", "Map pads, knobs and faders on a controller like the Akai MPK Mini to cues, GO and blackout."]
+  ];
+  document.getElementById("featureGrid").innerHTML = features.map(([t, d]) => `<div class="card"><h3>${esc(t)}</h3><p>${esc(d)}</p></div>`).join("");
+  const steps = [
+    ["Patch your lights", "Pick each fixture from the library and give it a DMX address."],
+    ["Hang them in 3D", "Drag lights onto bars in the visualiser and aim them at the stage."],
+    ["Plot the show", "Record cues and effects, watching the result in the visualiser."],
+    ["Plug in at the venue", "Connect the DMX adaptor or network node and press GO."]
+  ];
+  document.getElementById("steps").innerHTML = steps.map(([t, d]) => `<div class="step"><b>${esc(t)}</b><span>${esc(d)}</span></div>`).join("");
+}
+</script>
+</body>
+</html>

@@ -274,34 +274,4 @@ try {
   console.error('[REMOTE] FAILED to expose LXRemote bridge:', error);
 }
 
-const injectRendererScript = (id, src, label) => {
-  try {
-    if (document.getElementById(id)) return;
-    const script = document.createElement('script');
-    script.id = id;
-    script.src = new URL(src, window.location.href).href;
-    script.onload = () => console.log(`[SHOW DEBUG] ${label} loaded`);
-    script.onerror = error => console.error(`[SHOW DEBUG] Failed to load ${label}:`, error);
-    (document.head || document.documentElement).appendChild(script);
-  } catch (error) {
-    console.error(`[SHOW DEBUG] Failed to inject ${label}:`, error);
-  }
-};
-
-const injectShowFileCommands = () => injectRendererScript('lxShowFileCommandsScript', './js/showfile.js', 'showfile.js');
-const injectFresnelControls = () => injectRendererScript('lxFresnelControlsScript', './js/fresnel-controls.js', 'fresnel-controls.js');
-const injectTapoIntegration = () => injectRendererScript('lxTapoIntegrationScript', './js/tapo-integration.js', 'tapo-integration.js');
-// js/showfile-visualizer-fix.js was deleted (its cross-window position
-// mirroring was superseded by visualizer.html assigning window.opener.S
-// directly), but this injection call was never removed — every launch
-// has been failing a script load for a file that doesn't exist on disk.
-
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', injectShowFileCommands, { once: true });
-  document.addEventListener('DOMContentLoaded', injectFresnelControls, { once: true });
-  document.addEventListener('DOMContentLoaded', injectTapoIntegration, { once: true });
-} else {
-  injectShowFileCommands();
-  injectFresnelControls();
-  injectTapoIntegration();
-}
+// Every page script is a <script> tag in index.html; nothing is injected from here.

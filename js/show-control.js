@@ -340,9 +340,7 @@
   // ---------------------------------------------------------- commands
 
   function installCommands() {
-    const previous = window.parseCommand;
-    if (typeof previous !== "function" || previous.__lxShowControl) return;
-    const wrapped = function (raw) {
+    if (!LXCommands.use("show-control", previous => function (raw) {
       const c = String(raw ?? "").trim().toLowerCase();
       let m;
       if (c === "timecode" || c === "tc") { window.LXTimecode?.open(); return; }
@@ -360,9 +358,7 @@
       if (c === "tc stop") return window.LXTimecode?.stop();
       if ((m = c.match(/^tc\s+locate\s+(.+)$/))) { const t = window.LXTimecode?.parse(m[1]); if (t != null) window.LXTimecode.locate(t); return; }
       return previous.apply(this, arguments);
-    };
-    wrapped.__lxShowControl = true;
-    window.parseCommand = wrapped;
+    })) return;
     if (typeof commandDefs !== "undefined" && !commandDefs.__lxTc) {
       commandDefs.__lxTc = true;
       commandDefs.push({ cmd: "timecode", hint: "— the Timecode window" }, { cmd: "timecode cue", hint: "N 00:01:30:00 — when cue N fires" }, { cmd: "tc play", hint: "/ pause / stop / locate 00:01:00:00 (internal clock)" });
@@ -374,7 +370,7 @@
     installCommands();
     applySource();
     renderPanels();
-    const ready = window.goToCue?.__lxMsc && window.parseCommand?.__lxShowControl;
+    const ready = window.goToCue?.__lxMsc && LXCommands.has("show-control");
     if (!ready && tries < 40) setTimeout(() => boot(tries + 1), 250);
   }
   window.addEventListener("load", () => setTimeout(boot, 900));

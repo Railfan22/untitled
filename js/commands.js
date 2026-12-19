@@ -421,7 +421,7 @@ function applyColour(col){fadeFixtures(State.selected,col);renderFixtures?.();up
 function applyLevel(v){fadeFixtures(State.selected,{intensity:v});setIntensityUI(v);renderFixtures?.();updateControlsForSelection();}
 function allOrSelected(){return State.selected?.size?State.selected:new Set(State.fixtures.filter(Boolean).map(f=>f.id));}
 
-function parseCommand(cmd){
+function coreParseCommand(cmd){
   console.log('[COMMAND] Received:',JSON.stringify(cmd));
     const showCommand = String(cmd || '').trim();
   const showMatch = showCommand.match(/^(save|load)\s+(.+)$/i);
@@ -606,8 +606,10 @@ function parseCommand(cmd){
   }
 }
 
+// The core parser: what's left after every handler in js/command-router.js.
+LXCommands.setCore(coreParseCommand);
+
 (function installCueProgrammingCommands(){
-  const originalParseCommand = window.parseCommand || parseCommand;
   const cloneCueValue = value => {
     if(value===undefined)return value;
     try{return structuredClone(value);}catch(_){}
@@ -619,7 +621,7 @@ function parseCommand(cmd){
   const cueRefresh=()=>{if(typeof renderCues==='function')renderCues();if(typeof window.updateInspectorList==='function')window.updateInspectorList();};
   // Cue numbers can be point cues (1.5, 0.25): N in these patterns.
   const re=text=>new RegExp('^'+text.replace(/N/g,'(\\d+(?:\\.\\d+)?|\\.\\d+)')+'$');
-  window.parseCommand=function(rawCommand){
+  LXCommands.use("cue-programming", originalParseCommand => function(rawCommand){
     const raw=String(rawCommand||'').trim();
     const c=raw.toLowerCase();let m;
     // Names are taken from the command as typed (raw), not the lowercased copy.
@@ -656,7 +658,7 @@ function parseCommand(cmd){
     if((m=c.match(re('cue\\s+N(?:\\s+go)?')))){const n=label(m[1]);if(!cueExists(n))return log(`Cue ${n} not found`,'warn');return goToCue(window.cueIndexOf(n));}
     if(/^(?:clear\s+(?:programmer|prog)|clearprog|clear\s+all)$/.test(c)){return typeof clearProgrammer==='function'?clearProgrammer():log('Clear Programmer is unavailable','warn');}
     return originalParseCommand(rawCommand);
-  };
+  });
 })();
 
 // ==============================================
@@ -753,8 +755,7 @@ commandDefs.push(
 );
 
 (function installPaletteCommands(){
-  const previousParseCommand = window.parseCommand || parseCommand;
-  window.parseCommand = function(rawCommand){
+  LXCommands.use("palette-names", previousParseCommand => function(rawCommand){
     const c = String(rawCommand || '').trim();
     let m;
 
@@ -768,7 +769,7 @@ commandDefs.push(
     }
 
     return previousParseCommand(rawCommand);
-  };
+  });
 })();
 
 window.PaletteAPI = {

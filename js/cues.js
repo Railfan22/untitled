@@ -740,6 +740,13 @@ function renderCues() {
         };
         list.appendChild(el);
     });
+    // Keep the live cue in view when it changes (GO, Back, a follow), without
+    // pulling the list back while you scroll it yourself.
+    if (State.currentCue !== list.__shownCue) {
+        list.__shownCue = State.currentCue;
+        const live = list.querySelector(".cue-item.active");
+        if (live) list.scrollTop = Math.max(0, live.offsetTop - list.offsetTop - list.clientHeight / 3);
+    }
     if (typeof window.updateInspectorList === "function") window.updateInspectorList();
 }
 
