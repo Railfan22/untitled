@@ -41,6 +41,10 @@ jobs:
         shell: bash
         run: npm version "1.0.$(git rev-list --count HEAD)" --no-git-tag-version --allow-same-version
 
+      # A failed test stops here, so a broken build never reaches the release.
+      - name: Test
+        run: npm test
+
       - name: Build Windows installer and portable app
         run: npm run build-win
 

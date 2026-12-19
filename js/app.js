@@ -515,7 +515,9 @@ document.addEventListener("DOMContentLoaded", () => {
   // pure colour, the middle is white. A light stores HSL (js/dmx.js), so a
   // pick converts: saturation s on the wheel is HSL hue, sat 100 and
   // lightness 100 - s/2 (pure colour at 50, white at 100).
-  const wheelToHsl = (hue, s) => ({ hue: Math.round(hue), sat: s > 0 ? 100 : 0, light: Math.round((100 - s / 2) * 10) / 10 });
+  // By the very centre it's plain white: a light with a real colour wheel
+  // has no pale colours, and would go to a full one instead of open.
+  const wheelToHsl = (hue, s) => s < 5 ? { hue: Math.round(hue), sat: 0, light: 100 } : ({ hue: Math.round(hue), sat: 100, light: Math.round((100 - s / 2) * 10) / 10 });
   // And back, for where the dot goes: HSL to the wheel's saturation.
   function hslToWheelSat(sat, light) {
     const sl = Math.max(0, Math.min(100, Number(sat) || 0)) / 100, l = Math.max(0, Math.min(100, Number(light ?? 50))) / 100;
@@ -659,22 +661,28 @@ document.addEventListener("DOMContentLoaded", () => {
     // full (a white look) kept every pick near white. Their own faders on
     // the Colour tab still add them back. (Cyan is only an extra LED on a
     // light that also has R/G/B; on a CMY light it is the colour itself.)
-    const EXTRA_LEDS = ["w", "white", "amber", "lime", "uv", "cyan"];
-    function setWheelColour(hsl) {
-      const fixtures = getSelectedFixtures();
-      window.LXFixtureInfo?.act?.("deck", "Control Deck", "the colour wheel", 1500, fixtures.map(f => f.id));
+    // (withCMY in js/commands.js does it, for typed colours and palettes too.)
+    const hasCMYOnly = fixture => {
+      const map = (window.getFixtureDefinition?.(fixture) || {}).map || {};
+      return typeof map.cyan === "number" && typeof map.r !== "number";
+    };
+    function setFixtureColour(fixtures, hsl) {
       fixtures.forEach(fixture => {
         const state = getFixtureState(fixture);
         if (!state) return;
-        Object.assign(state, hsl);
-        const map = (window.getFixtureDefinition?.(fixture) || {}).map || {};
-        if (["r", "g", "b"].every(k => typeof map[k] === "number")) {
-          for (const k of EXTRA_LEDS) if (typeof map[k] === "number" || (k === "white" && typeof map.w === "number")) state[k] = 0;
-        }
+        Object.assign(state, hsl, hasCMYOnly(fixture) ? {} : window.withCMY(fixture.id, { ...state, ...hsl }, hsl));
         State.fixtureStates.set(fixture.id, state);
       });
       State.current ||= {};
       Object.assign(State.current, hsl);
+    }
+    // For the CMY wheel (js/controls.js) when RGB lights are selected too.
+    window.setWheelColourOn = (fixtures, hue, sat) => setFixtureColour(fixtures, wheelToHsl(hue, sat));
+
+    function setWheelColour(hsl) {
+      const fixtures = getSelectedFixtures();
+      window.LXFixtureInfo?.act?.("deck", "Control Deck", "the colour wheel", 1500, fixtures.map(f => f.id));
+      setFixtureColour(fixtures, hsl);
       if (typeof updateDMX === "function") updateDMX();
       if (typeof sendToVisualizer === "function") sendToVisualizer();
       updateColourUI(hsl.hue, hsl.sat, hsl.light);

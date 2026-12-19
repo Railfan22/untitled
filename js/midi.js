@@ -524,14 +524,13 @@ function updateMIDIColour(hue,sat){
   fixtures.forEach(f=>{
     const state=getFixtureMIDIState(f);
     if(!state)return;
-    state.hue=hue;
-    state.sat=sat;
+    Object.assign(state,withCMY(f.id,{...state,hue,sat},{hue,sat}));
     if(State.fixtureStates instanceof Map)
       State.fixtureStates.set(f.id,state);
   });
 
   if(State.current){
-    Object.assign(State.current,{hue,sat,r,g,b});
+    Object.assign(State.current,withCMY(null,{...State.current,hue,sat},{hue,sat}),{r,g,b});
   }
 
   // The colour wheel itself gets redrawn via syncControlsFromSelection()

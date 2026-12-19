@@ -547,37 +547,26 @@
   // additive RGB colour wheel) since the two must stay independently
   // editable, and from js/dmx.js's colourHSL (which clamps 0-100
   // percentages rather than the 0-255 device values this widget shows).
-  function cmyHueSatToRgb(h, s, l) {
-    h = ((Number(h) || 0) % 360 + 360) % 360;
-    s = Math.max(0, Math.min(100, Number(s) || 0)) / 100;
-    l = Math.max(0, Math.min(100, Number(l) || 0)) / 100;
-    const c = (1 - Math.abs(2 * l - 1)) * s;
-    const x = c * (1 - Math.abs((h / 60) % 2 - 1));
-    const m = l - c / 2;
-    let r = 0, g = 0, b = 0;
-    if (h < 60) { r = c; g = x; }
-    else if (h < 120) { r = x; g = c; }
-    else if (h < 180) { g = c; b = x; }
-    else if (h < 240) { g = x; b = c; }
-    else if (h < 300) { r = x; b = c; }
-    else { r = c; b = x; }
-    return [Math.round((r + m) * 255), Math.round((g + m) * 255), Math.round((b + m) * 255)];
+  // Like the main wheel (js/app.js): the pure colour at the edge, white in
+  // the centre, always at full brightness. It used to go to mid grey in the
+  // centre, so picking white put every CMY flag half in.
+  function cmyHueSatToRgb(h, s) {
+    h = ((h % 360) + 360) % 360;
+    s = Math.max(0, Math.min(100, s)) / 100;
+    const channel = n => {
+      const k = (n + h / 60) % 6;
+      return Math.round((1 - s * Math.max(0, Math.min(k, 4 - k, 1))) * 255);
+    };
+    return [channel(5), channel(3), channel(1)];
   }
 
+  // And back: where on the wheel a colour is.
   function cmyRgbToHueSat(r, g, b) {
-    r /= 255; g /= 255; b /= 255;
-    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
-    let h = 0;
-    if (d !== 0) {
-      if (max === r) h = ((g - b) / d) % 6;
-      else if (max === g) h = (b - r) / d + 2;
-      else h = (r - g) / d + 4;
-      h *= 60;
-      if (h < 0) h += 360;
-    }
-    const l = (max + min) / 2;
-    const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
-    return [h, Math.round(s * 100)];
+    const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+    if (!d) return [0, 0];
+    let h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h *= 60;
+    return [h < 0 ? h + 360 : h, Math.round(d / max * 100)];
   }
 
   function hasTrueCMYOne(fixture) {
@@ -663,7 +652,7 @@
     const wheelFixture = findWheelOnlyFixture(fixtures);
     const wheelRGB = wheelFixture ? resolveWheelRGB(wheelFixture, hue, sat) : null;
     if (wheelRGB) return wheelRGB.map(v => Math.round(v * 255));
-    return cmyHueSatToRgb(hue, sat, 50);
+    return cmyHueSatToRgb(hue, sat);
   }
 
   // A selection spanning BOTH a main-wheel fixture (real RGB, or a
@@ -740,7 +729,7 @@
           if (dist > centre) continue;
           const angle = (Math.atan2(dy, dx) * 180 / Math.PI + 360) % 360;
           const sat = Math.min(100, (dist / centre) * 100);
-          const [r, g, b] = cmyHueSatToRgb(toRealHue(angle), sat, 50);
+          const [r, g, b] = cmyHueSatToRgb(toRealHue(angle), sat);
           const i = (y * size + x) * 4;
           image.data[i] = r; image.data[i + 1] = g; image.data[i + 2] = b; image.data[i + 3] = 255;
         }
@@ -753,7 +742,7 @@
       const rad = toAngle(realHue) * Math.PI / 180;
       dot.style.left = `${50 + Math.cos(rad) * (sat / 100) * 50}%`;
       dot.style.top = `${50 + Math.sin(rad) * (sat / 100) * 50}%`;
-      const [pr, pg, pb] = cmyHueSatToRgb(realHue, sat, 50);
+      const [pr, pg, pb] = cmyHueSatToRgb(realHue, sat);
       if (swatch) swatch.style.background = `rgb(${pr},${pg},${pb})`;
     }
 
@@ -800,20 +789,7 @@
       applyDynamicParameter("yellow", 255 - b);
 
       if (hasMainWheelFixture(fixtures)) {
-        for (const fixture of fixtures) {
-          if (hasTrueCMYOne(fixture)) continue;
-          const map = getDefinition(fixture)?.map || {};
-          const isMainWheelHere = (typeof map.r === "number" && typeof map.g === "number" && typeof map.b === "number") || typeof map.colour === "number";
-          if (!isMainWheelHere) continue;
-          const state = getState(fixture);
-          if (!state) continue;
-          state.hue = realHue;
-          state.sat = sat;
-          window.State.fixtureStates.set(fixture.id, state);
-        }
-        window.State.current ||= {};
-        window.State.current.hue = realHue;
-        window.State.current.sat = sat;
+        window.setWheelColourOn?.(fixtures.filter(f => hasMainWheelFixture([f])), realHue, sat);
         window.updateDMX?.();
         window.sendToVisualizer?.();
       }

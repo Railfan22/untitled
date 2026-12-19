@@ -133,6 +133,7 @@
         if (!st) continue;
         st[a.attr] = Math.round(value * range);
         if (a.attr === "hue" && Number(st.sat) < 5) st.sat = 100;
+        Object.assign(st, window.withCMY?.(f.id, st, { [a.attr]: st[a.attr] }));
       }
       return refresh();
     }

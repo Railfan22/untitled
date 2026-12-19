@@ -8,9 +8,11 @@ const path = require("path");
 
 const root = path.join(__dirname, "..");
 const files = [
-  "main.js", "preload.js", "relay.js", "usb-dmx.js", "multi-output.js", "remote-server.js",
-  "desk-link.js", "session-link.js", "scripts/after-pack-mac.js", "scripts/check-syntax.js",
-  ...fs.readdirSync(path.join(root, "js")).filter(f => f.endsWith(".js")).map(f => `js/${f}`)
+  ...fs.readdirSync(root).filter(f => f.endsWith(".js")),
+  "scripts/after-pack-mac.js", "scripts/check-syntax.js",
+  ...fs.readdirSync(path.join(root, "js")).filter(f => f.endsWith(".js")).map(f => `js/${f}`),
+  // A mistake in these would leave the tests hanging on an error window.
+  ...["tests/output", "tests/output/page"].flatMap(dir => fs.readdirSync(path.join(root, dir)).filter(f => /\.c?js$/.test(f)).map(f => `${dir}/${f}`))
 ].filter(f => fs.existsSync(path.join(root, f)));
 
 let failed = 0;

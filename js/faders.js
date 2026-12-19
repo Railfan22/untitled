@@ -106,6 +106,7 @@
       if (!st) continue;
       st[fd.attr] = value;
       if (fd.attr === "hue" && Number(st.sat) < 5) st.sat = 100; // a hue on white shows nothing
+      Object.assign(st, window.withCMY?.(f.id, st, { [fd.attr]: value }));
     }
   }
   const grand = () => Math.max(0, Math.min(100, Number(data().grand) || 0)) / 100;

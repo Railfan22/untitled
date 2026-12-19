@@ -457,6 +457,9 @@
     window.goToCue = function bridgedGoToCue(index, forceFade = null, options = {}) {
       if (options?.fromChase) return original.call(this, index, forceFade);
       const s = S(); const cue = s?.cues?.[Number(index)];
+      // A chase writes its lights on every step, so it would wipe this cue's
+      // look on the next beat: GO takes over from it, as it does from effects.
+      if (cue && s.currentChase >= 0) stopChase(false);
       if (!cue?.chase) return original.call(this, index, forceFade);
       const chaseIndex = Number(cue.chase.index);
       if (!Number.isInteger(chaseIndex) || !s.chases?.[chaseIndex]) {

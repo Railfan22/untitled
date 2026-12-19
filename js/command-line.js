@@ -608,5 +608,5 @@
   // stacking wrappers until commands overflowed and Enter did nothing.
   const retry = setInterval(() => { if (installed || install()) clearInterval(retry); }, 1000);
 
-  window.LXCommandLine = Object.freeze({ parse, describe, undo, redo, history: () => [...history] });
+  window.LXCommandLine = Object.freeze({ reference: REFERENCE, parse, describe, undo, redo, history: () => [...history] });
 })();
