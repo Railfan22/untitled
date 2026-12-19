@@ -19,6 +19,15 @@ T.suite("Effects, chases and faders", test => {
   for (const type of EFFECTS) test(`effect: ${type} runs, stays on its lights, and stopping puts the look back`, () => runs(type, PAR));
   for (const type of MOVES) test(`effect: ${type} moves the lights, and stopping puts them back`, () => runs(type, CMY));
 
+  for (const [how, stop] of [["stopping it", () => window.stopEffect()], ["GO", () => goToCue(0, 0)]]) {
+    test(`strobe: ${how} in the middle of a flash doesn't leave the light strobing`, async () => {
+      pars(1); look(1, { intensity: 80 }); recordCue(1, "", 0, 0, false);
+      startEffect("strobe", { fixtureMode: "custom", fixtureIds: [light(1).id], speed: 2 });
+      await until(() => dmx(1, "strobe")[0] > 0, "the light never strobed");
+      stop(); await settle(); same(dmx(1, "strobe"), [0]);
+    });
+  }
+
   test("effects on CMY lights change their colour", async () => {
     patch(CMY, CMY); for (const n of [1, 2]) look(n, { intensity: 100 });
     const ids = State.fixtures.map(f => f.id), seen = new Set();

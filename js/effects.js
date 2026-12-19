@@ -211,8 +211,9 @@ function fxRestore(effect, ids) {
     const now = typeof window.ensureFixtureState === "function" ? window.ensureFixtureState(id) : null;
     if (!was || !now) continue;
     const back = { ...now, ...JSON.parse(JSON.stringify(was)) };
-    // A moving effect adds fine pan and tilt; a look without them means 0.
-    for (const k of ["panf", "tiltf"]) if (k in back && !(k in was)) back[k] = 0;
+    // An effect can add fine pan and tilt, or strobe; a look without them
+    // means 0.
+    for (const k of ["panf", "tiltf", "strobe"]) if (k in back && !(k in was)) back[k] = 0;
     targets.push([id, back]);
   }
   if (!targets.length || typeof window.fadeTo !== "function") return;

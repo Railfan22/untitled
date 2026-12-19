@@ -84,9 +84,12 @@ window.T = (() => {
   const rgb = number => dmx(number, "r", "g", "b");
   const look = (number, values) => { Object.assign(state(number), values); updateDMX(); };
   // The deck redraws a moment after a selection: wait for the control.
-  const set = async (selector, value) => {
+  const find = async selector => {
     await until(() => document.querySelector(selector), `no control ${selector}`);
-    const input = document.querySelector(selector);
+    return document.querySelector(selector);
+  };
+  const set = async (selector, value) => {
+    const input = await find(selector);
     input.value = value;
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new Event("change", { bubbles: true }));
@@ -153,5 +156,5 @@ window.T = (() => {
     return results;
   }
 
-  return { ...FX, lib, wait, same, ok, near, patch, pars, settle, command, until, light, state, dmx, levels, rgb, look, set, click, clickWheel, wheel, cues, prefs, suite, run };
+  return { ...FX, lib, wait, same, ok, near, patch, pars, settle, command, until, light, state, dmx, levels, rgb, look, find, set, click, clickWheel, wheel, cues, prefs, suite, run };
 })();

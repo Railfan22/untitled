@@ -1,5 +1,5 @@
 T.suite("Colour and intensity", test => {
-  const { PAR, PAR_NO_DIMMER, FRESNEL, TUNGSTEN, UV_WASH, CMY, WHEEL, PROFILE, lib, wait, same, ok, near, patch, pars, settle, command, until, light, state, dmx, levels, rgb, look, set, click, clickWheel, wheel, cues, prefs } = T;
+  const { PAR, PAR_NO_DIMMER, FRESNEL, TUNGSTEN, UV_WASH, CMY, WHEEL, PROFILE, lib, wait, same, ok, near, patch, pars, settle, command, until, light, state, dmx, levels, rgb, look, find, set, click, clickWheel, wheel, cues, prefs } = T;
 
   test("command line sets intensity on the lights asked for, and no others", async () => {
     patch(PAR, PAR, PAR);
@@ -74,8 +74,7 @@ T.suite("Colour and intensity", test => {
 
   test("CMY lights: red, cyan and white from the CMY wheel", async () => {
     patch(CMY); await command("1");
-    const canvas = document.querySelector("#cmyColourGroup canvas");
-    ok(canvas, "a CMY light doesn't show the CMY wheel");
+    const canvas = await find("#cmyColourGroup canvas");
     // This wheel is turned round: cyan is on the right, red on the left.
     clickWheel(canvas, 180, 100); same(dmx(1, "cyan", "magenta", "yellow"), [0, 255, 255], "red");
     clickWheel(canvas, 0, 100); same(dmx(1, "cyan", "magenta", "yellow"), [255, 0, 0], "cyan");
@@ -92,8 +91,7 @@ T.suite("Colour and intensity", test => {
 
   test("the same mix from the CMY wheel", async () => {
     patch(FRESNEL, CMY); look(1, { amber: 255, lime: 255 }); await command("1 thru 2");
-    await until(() => document.querySelector('button[data-mode="cmy"]'), "no RGB/CMY switch for a mixed selection");
-    const button = document.querySelector('button[data-mode="cmy"]');
+    const button = await find('button[data-mode="cmy"]');
     button.click(); await settle();
     try {
       const canvas = document.querySelector("#cmyColourGroup canvas");
@@ -109,7 +107,7 @@ T.suite("Colour and intensity", test => {
     document.querySelector("button[data-tab=custom]").click();
     await set('input[data-dynamic-control="effect"]', 90); await set('input[data-dynamic-control="preset"]', 120);
     same(dmx(2, "effect", "preset"), [90, 120]);
-    document.querySelector(".dynamic-group-off").click();
+    (await find(".dynamic-group-off")).click();
     same(dmx(2, "effect", "preset"), [0, 0]);
   });
 

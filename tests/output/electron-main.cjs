@@ -32,6 +32,12 @@ app.whenReady().then(async () => {
     { id: "test", protocol: "artnet", universe: 0, source: 1, target: "127.0.0.1", enabled: true }
   ])); 1`);
   await win.loadFile(page);
+  // TEST_SLOW=4 npm run test:output: as on a computer four times slower, to
+  // find tests (and parts of the console) that only work on a fast one.
+  if (Number(process.env.TEST_SLOW) > 1) {
+    win.webContents.debugger.attach();
+    await win.webContents.debugger.sendCommand("Emulation.setCPUThrottlingRate", { rate: Number(process.env.TEST_SLOW) });
+  }
   const folder = path.join(__dirname, "page");
   const files = ["helpers.js", ...fs.readdirSync(folder).filter(f => f.endsWith(".js") && f !== "helpers.js").sort()];
   for (const file of files) await win.webContents.executeJavaScript(`${fs.readFileSync(path.join(folder, file), "utf8")}\n0 //# sourceURL=${file}`);
