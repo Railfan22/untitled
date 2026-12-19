@@ -266,9 +266,7 @@
 
   function installNumericCommandSupport() {
     if (window.__paletteNumericCommandsInstalled) return;
-    const previous = window.parseCommand;
-    if (typeof previous !== "function") return;
-    window.parseCommand = function (raw) {
+    LXCommands.use("palette", previous => function (raw) {
       const command = clean(raw);
       let match;
       if ((match = command.match(/^palette\s+(\d+)$/i))) {
@@ -287,7 +285,7 @@
         return result;
       }
       return previous.apply(this, arguments);
-    };
+    });
     window.__paletteNumericCommandsInstalled = true;
   }
 

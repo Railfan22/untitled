@@ -137,6 +137,9 @@ function usbPath(device) {
   return path;
 }
 
+// How long one Open DMX frame takes on the wire, with a little to spare.
+const OPEN_DMX_FRAME_MS = 25;
+
 async function sendOpenDMX(output) {
   if (outputMode === 'BLIND' || !output.port?.isOpen || !output.port?.writable || output.writing) return false;
   output.writing = true;
@@ -147,7 +150,15 @@ async function sendOpenDMX(output) {
     const packet = Buffer.alloc(513);
     packet[0] = 0;
     frameFor(sourceUniverseFor(output)).copy(packet, 1);
-    await new Promise((resolve, reject) => output.port.write(packet, err => err ? reject(err) : resolve()));
+    const started = Date.now();
+    await new Promise((resolve, reject) => output.port.write(packet, err => err ? reject(err) : output.port.drain(e2 => e2 ? reject(e2) : resolve())));
+    // Hold the port until the frame has gone down the wire (513 slots x 44us
+    // = 22.6ms). The next frame begins with a break, and a break sent while
+    // this one is still going out cuts it short: the lights read a broken
+    // frame and flicker. That happened when the app wasn't in front, as
+    // macOS bunches timers together then.
+    const left = OPEN_DMX_FRAME_MS - (Date.now() - started);
+    if (left > 0) await new Promise(resolve => setTimeout(resolve, left));
     output.tx = (output.tx || 0) + 1;
     return true;
   } catch (err) {

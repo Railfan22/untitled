@@ -1353,10 +1353,7 @@
       if (!Number.isInteger(n) || n < 1) return null;
       return fixtures.find(f => Number(f?.fixtureNumber) === n) || fixtures[n - 1] || null;
     };
-    const installTargetFixtureSyntax = () => {
-      const current = window.parseCommand;
-      if (typeof current !== "function" || current.__lxTargetFixtureSyntax) return;
-      const wrapped = function(raw) {
+    LXCommands.use("target-fixtures", current => function(raw) {
         const command = String(raw ?? "").trim();
         const match = command.match(/^target\s+(create|aim|capture|release|delete)\s+(.+?)\s+((?:\d+\s*(?:thru|through|[-–])\s*\d+|\d+(?:\s*,\s*\d+)+|\d+))$/i);
         if (!match) return current.apply(this, arguments);
@@ -1371,27 +1368,8 @@
         const result = current.call(this, targetCommand);
         void previousSelection;
         return result;
-      };
-      wrapped.__lxTargetFixtureSyntax = true;
-      window.parseCommand = wrapped;
-    };
-    let targetSyntaxAttempts = 0;
-    const waitForTargetSyntax = () => {
-      installTargetFixtureSyntax();
-      if (window.parseCommand?.__lxTargetFixtureSyntax) return;
-      if (++targetSyntaxAttempts < 200) setTimeout(waitForTargetSyntax, 100);
-    };
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", waitForTargetSyntax, { once: true });
-    else waitForTargetSyntax();
+    });
   }
 
-  // Load the dedicated tunable-white Fresnel UI after the shared control helpers.
-  if (!window.__fresnelControlsLoader) {
-    window.__fresnelControlsLoader = true;
-    const script = document.createElement("script");
-    script.src = "js/fresnel-controls.js";
-    script.onload = () => console.log("Performer 1500 Fresnel controls loaded");
-    script.onerror = err => console.error("Performer 1500 Fresnel controls failed to load:", err);
-    document.head?.appendChild(script);
-  }
+  // (The Fresnel controls, js/fresnel-controls.js, load from index.html.)
 })();

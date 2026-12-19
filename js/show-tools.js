@@ -161,9 +161,7 @@
   // --------------------------------------------------- commands and panel
 
   function hookCommands() {
-    const previous = window.parseCommand;
-    if (typeof previous !== "function" || previous.__showTools) return;
-    const wrapped = function (raw) {
+    LXCommands.use("show-tools", previous => function (raw) {
       const c = String(raw || "").trim().toLowerCase();
       if (/^clean\s*up(\s+show)?$/.test(c)) { cleanUpShow(); return true; }
       if (/^(cue\s*sheet|print\s+cues?)$/.test(c)) { cueSheet(); return true; }
@@ -174,9 +172,7 @@
         finally { window.__lxTrackOverride = null; }
       }
       return previous.apply(this, arguments);
-    };
-    wrapped.__showTools = true;
-    window.parseCommand = wrapped;
+    });
   }
 
   function installPanel(tries = 0) {

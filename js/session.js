@@ -263,19 +263,27 @@
     return false;
   }
 
+  const inside = new Set(); // names whose outermost session wrapper is running
   function wrapAll() {
     for (const name of [...PLAYBACK, ...EDITS]) {
       const fn = window[name];
       if (typeof fn !== "function" || fn.__lxSession) continue;
       originals[name] = fn;
       const wrapped = function (...args) {
-        if (role === "standalone" || inControl && role !== "client") return fn.apply(this, args);
-        if (viewOnly()) return blocked(name);
-        if (forwards() && PLAYBACK.includes(name)) {
-          link.send({ type: "call", fn: name, args: pack(args), selected: [...(S().selected || [])] }, role === "primary" ? controller : null);
-          return true;
-        }
-        return fn.apply(this, args); // a client's edits run here; the show change is sent on
+        // wrapAll runs every second to stay outermost, so a function another
+        // file wrapped after us gets wrapped again: only the outermost of our
+        // wrappers decides; any inside it pass straight through.
+        if (inside.has(name)) return fn.apply(this, args);
+        inside.add(name);
+        try {
+          if (role === "standalone" || inControl && role !== "client") return fn.apply(this, args);
+          if (viewOnly()) return blocked(name);
+          if (forwards() && PLAYBACK.includes(name)) {
+            link.send({ type: "call", fn: name, args: pack(args), selected: [...(S().selected || [])] }, role === "primary" ? controller : null);
+            return true;
+          }
+          return fn.apply(this, args); // a client's edits run here; the show change is sent on
+        } finally { inside.delete(name); }
       };
       Object.assign(wrapped, fn);
       wrapped.__lxSession = true;

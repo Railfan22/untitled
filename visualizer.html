@@ -17,7 +17,7 @@
   #saveViewName { width: 130px; height: 28px; padding: 0 8px; border: 1px solid #2b383f; border-radius: 6px; background: #0b1114; color: #edf4f2; font-size: 13px; }
   #myViews { display: contents; }
   #recordButton.recording { border-color: #ff5265; color: #ffb3bd; background: #2a0e12; }
-  #lightsTable { position: fixed; right: 12px; top: 120px; bottom: 12px; z-index: 5; width: min(760px, calc(100vw - 24px)); display: flex; flex-direction: column; border: 1px solid #22303a; border-radius: 12px; background: rgba(9, 13, 16, .96); box-shadow: 0 18px 40px rgba(0,0,0,.5); color: #d6dfdd; font: 13px system-ui, sans-serif; }
+  #lightsTable { position: fixed; right: 12px; top: 72px; bottom: 12px; z-index: 5; width: min(760px, calc(100vw - 24px)); display: flex; flex-direction: column; border: 1px solid #22303a; border-radius: 12px; background: rgba(9, 13, 16, .96); box-shadow: 0 18px 40px rgba(0,0,0,.5); color: #d6dfdd; font: 13px system-ui, sans-serif; }
   #lightsTable[hidden] { display: none; }
   .lt-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #1d272c; }
   .lt-head b { font-size: 14px; margin-right: auto; }
@@ -48,7 +48,9 @@
     padding: 8px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
     backdrop-filter: blur(10px);
   }
-  .brand { font-weight: 800; letter-spacing: 0.04em; margin-right: 4px; }
+  .brand { font-weight: 800; letter-spacing: 0.04em; margin-right: 4px; white-space: nowrap; }
+  .bar { gap: 10px; }
+  .bar .group { flex-wrap: nowrap; }
   .brand span { color: var(--accent); }
   .group { display: flex; gap: 4px; align-items: center; }
   .label { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; margin-right: 4px; }
@@ -58,12 +60,21 @@
   }
   button:hover { background: rgba(255, 255, 255, 0.09); }
   button.on { background: rgba(25, 214, 163, 0.16); border-color: rgba(25, 214, 163, 0.5); color: #7ff0cd; }
-  input[type=range] { width: 120px; accent-color: var(--accent); }
+  input[type=range] { width: 90px; accent-color: var(--accent); }
   select { height: 30px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--border); background: #161a1e; color: var(--text); font: 600 12px/1 inherit; }
   .haze-machines { color: #9b7bff; font-variant-numeric: tabular-nums; white-space: nowrap; }
   #hazeValue, #exposureValue { width: 36px; font-variant-numeric: tabular-nums; color: var(--muted); }
+  /* One row: the stage gets the room. Room, split views and tools live under More. */
+  .more-wrap { position: relative; }
+  #moreMenu { position: absolute; top: 38px; right: 0; z-index: 7; width: 430px; display: flex; flex-direction: column; gap: 10px;
+    padding: 12px; background: rgba(10, 13, 16, 0.96); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 18px 40px rgba(0,0,0,.5); }
+  #moreMenu[hidden] { display: none; }
+  #moreMenu .group { flex-wrap: wrap; }
+  #moreMenu .label { width: 100%; margin-bottom: 2px; }
+  #moreButton.on { background: rgba(25, 214, 163, 0.16); border-color: rgba(25, 214, 163, 0.5); color: #7ff0cd; }
   .spacer { flex: 1; }
-  #status, #fps { color: var(--muted); font-size: 12px; }
+  #status, #fps { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  #status { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
   #blind { padding: 4px 9px; border-radius: 999px; background: rgba(92, 168, 255, 0.18); color: #9cc7ff; font-weight: 800; font-size: 11px; letter-spacing: 0.06em; }
 
   #aimHelp { position: fixed; left: 50%; bottom: 52px; transform: translateX(-50%); padding: 7px 14px; border: 1px solid rgba(255, 173, 31, 0.5); border-radius: 6px; background: rgba(20, 14, 4, 0.88); color: #ffd27a; font-size: 12px; z-index: 5; }
@@ -145,30 +156,18 @@
 <div id="viz"></div>
 
 <div class="bar">
-  <div class="brand">LIGHT<span>SPARK</span> · Visualiser</div>
-  <div class="group"><span class="label">View</span>
-    <button data-view="foh" title="Key 1">Front of house</button>
-    <button data-view="close" title="Key 2">Front row</button>
-    <button data-view="top" title="Key 3">Plan</button>
-    <button data-view="side" title="Key 4">Side</button>
+  <div class="brand" title="Light Spark Visualiser">LIGHT<span>SPARK</span></div>
+  <div class="group">
+    <button data-view="foh" title="Front of house (key 1)">FOH</button>
+    <button data-view="close" title="Front row (key 2)">Front row</button>
+    <button data-view="top" title="Plan, from above (key 3)">Plan</button>
+    <button data-view="side" title="From the side (key 4)">Side</button>
     <span id="myViews"></span>
-    <button id="saveView" title="Save where the camera is now as a view of your own (saved with the show)">＋ Save view</button>
+    <button id="saveView" title="Save where the camera is now as a view of your own (saved with the show)">＋ View</button>
     <input id="saveViewName" type="text" hidden placeholder="Name this view" maxlength="40">
     <button id="fromLight" title="Look from the selected light, down its beam (click a light first)">👁 From light</button>
   </div>
-  <div class="group" title="More than one view at once: the 3D view with Plan, Front and Side"><span class="label">Views</span>
-    <button data-split="1" title="Just the 3D view">▢ 1</button>
-    <button data-split="2" title="3D and Plan side by side">◫ 2</button>
-    <button data-split="4" title="3D, Plan, Front and Side">⊞ 4</button>
-  </div>
-  <div class="group"><span class="label">Room</span>
-    <button id="house" title="H">House lights</button>
-    <button id="work" title="W">Work lights</button>
-    <button id="grid" title="G">Grid</button>
-    <button id="targets" title="T — show the console's targets on the stage">Targets</button>
-    <button id="curtain" title="C — open or close the house curtain (also: curtain open / curtain close on the command line, or in a cue's command)">Curtain: open</button>
-  </div>
-  <div class="group" title="Haze already in the room, on top of any hazers and fog machines you've patched. Beams only show where there's haze."><span class="label">Room haze</span>
+  <div class="group" title="Haze already in the room, on top of any hazers and fog machines you've patched. Beams only show where there's haze."><span class="label">Haze</span>
     <input id="haze" type="range" min="0" max="100" value="0">
     <span id="hazeValue">0%</span><span id="hazeMachines" class="haze-machines"></span>
   </div>
@@ -185,20 +184,39 @@
       <option value="low">Low</option>
     </select>
   </div>
-  <button id="buildMode" title="Build the stage: bars, trusses, drapes, scenery, speakers, seating, 3D models">🏗 Build</button>
-  <button id="pictureButton" title="Save a picture of the 3D view as it is now (to Downloads)">📷 Picture</button>
-  <button id="recordButton" title="Record a video of the visualiser while you run cues (to Downloads)">⏺ Record</button>
-  <button id="lightsButton" title="Every light in a table: patch, where it hangs, level and colour — and Save CSV for paperwork">📋 Lights</button>
-  <button id="plotButton" title="A lighting plot of the rig to print or save">🖨 Plot</button>
-  <button id="measureMode" title="M — click two points to measure between them">📏 Measure</button>
-  <button id="aimMode" title="P — click or drag on stage to aim the moving heads selected in the console">🎯 Point &amp; shoot</button>
-  <button id="aimStraight" title="Keep every light where it is and point the fixed ones at the stage in front of them">Aim all straight</button>
-  <button id="resetLayout">Reset layout</button>
   <div class="spacer"></div>
   <span id="blind" hidden>BLIND PREVIEW</span>
   <span id="status"></span>
   <span id="fps"></span>
-  <button id="hideBar" title="B — hide these controls to see more of the stage">▴ Hide</button>
+  <div class="more-wrap">
+    <button id="moreButton" aria-haspopup="true" aria-expanded="false" title="Room, split views and tools">More ▾</button>
+    <div id="moreMenu" hidden>
+      <div class="group" title="More than one view at once: the 3D view with Plan, Front and Side"><span class="label">Views</span>
+        <button data-split="1" title="Just the 3D view">▢ 1</button>
+        <button data-split="2" title="3D and Plan side by side">◫ 2</button>
+        <button data-split="4" title="3D, Plan, Front and Side">⊞ 4</button>
+      </div>
+      <div class="group"><span class="label">Room</span>
+        <button id="house" title="H">House lights</button>
+        <button id="work" title="W">Work lights</button>
+        <button id="grid" title="G">Grid</button>
+        <button id="targets" title="T — show the console's targets on the stage">Targets</button>
+        <button id="curtain" title="C — open or close the house curtain (also: curtain open / curtain close on the command line, or in a cue's command)">Curtain: open</button>
+      </div>
+      <div class="group tools"><span class="label">Tools</span>
+      <button id="buildMode" title="Build the stage: bars, trusses, drapes, scenery, speakers, seating, 3D models">🏗 Build</button>
+      <button id="pictureButton" title="Save a picture of the 3D view as it is now (to Downloads)">📷 Picture</button>
+      <button id="recordButton" title="Record a video of the visualiser while you run cues (to Downloads)">⏺ Record</button>
+      <button id="lightsButton" title="Every light in a table: patch, where it hangs, level and colour — and Save CSV for paperwork">📋 Lights</button>
+      <button id="plotButton" title="A lighting plot of the rig to print or save">🖨 Plot</button>
+      <button id="measureMode" title="M — click two points to measure between them">📏 Measure</button>
+      <button id="aimMode" title="P — click or drag on stage to aim the moving heads selected in the console">🎯 Point &amp; shoot</button>
+      <button id="aimStraight" title="Keep every light where it is and point the fixed ones at the stage in front of them">Aim all straight</button>
+      <button id="resetLayout">Reset layout</button>
+      </div>
+    </div>
+  </div>
+  <button id="hideBar" title="Hide the controls to see more of the stage (B)" aria-label="Hide the controls">▴</button>
 </div>
 
 <div id="selection" hidden>

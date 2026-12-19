@@ -165,12 +165,8 @@
     persist();
     if (visualizer && !visualizer.closed) visualizer.postMessage({ type: "CURTAIN", open, seconds }, "*");
   }
-  // Installed once everything has loaded (js/commands.js defines the base
-  // parseCommand after this file).
   function install() {
-    const previous = window.parseCommand;
-    if (typeof previous !== "function") return setTimeout(install, 300);
-    const wrapped = function (raw) {
+    LXCommands.use("visualizer-link", previous => function (raw) {
       const m = String(raw ?? "").trim().toLowerCase().match(/^(?:curtain|tabs|house curtain)\s+(open|out|close|in|shut|toggle|\d+(?:\.\d+)?%?)(?:\s+(?:over\s+|in\s+)?(\d*\.?\d+)\s*s?)?$/);
       if (!m) return previous.apply(this, arguments);
       const now = Number(State.visualizer.settings?.curtain ?? 1);
@@ -179,9 +175,7 @@
       const seconds = m[2] != null ? Number(m[2]) : undefined;
       curtain(open, seconds);
       window.log?.(`🎭 Curtain ${open >= 1 ? "opening" : open <= 0 ? "closing" : `to ${Math.round(open * 100)}% open`}${seconds != null ? ` over ${seconds} s` : ""}${visualizer && !visualizer.closed ? "" : " (open the visualiser to see it)"}`, "ok");
-    };
-    Object.assign(wrapped, previous);
-    window.parseCommand = wrapped; // once, never re-wrapped
+    });
   }
   if (document.readyState === "complete") install(); else window.addEventListener("load", install, { once: true });
 

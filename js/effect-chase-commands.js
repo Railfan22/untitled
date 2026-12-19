@@ -120,10 +120,7 @@
 
   function installCommandWrapper() {
     if (window.__effectChaseCommandLayer) return;
-    if (typeof window.parseCommand !== "function") return setTimeout(installCommandWrapper, 50);
-
-    const original = window.parseCommand.bind(window);
-    window.parseCommand = function effectChaseCommandWrapper(raw) {
+    LXCommands.use("effect-chase", original => function effectChaseCommandWrapper(raw) {
       const c = String(raw || "").trim().toLowerCase();
       let m;
 
@@ -142,6 +139,17 @@
         else log(`Selected Effect ${m[1]}`, "ok");
         return;
       }
+      // A saved effect by its name ("effect ramp up", "run effect Snow & ice: Fireplace"),
+      // on the lights it was saved with. (Effect types such as "effect rainbow"
+      // are js/fast-programming.js's.)
+      if ((m = c.match(/^(?:run\s+)?effect\s+(.+)$/))) {
+        const want = m[1].trim();
+        const name = Object.keys(window.State?.savedEffects || {}).find(n => n.toLowerCase() === want);
+        if (name && typeof window.applySavedEffect === "function") {
+          if (window.applySavedEffect(name) !== false) log(`Effect: ${name} · stop effect to stop it`, "ok");
+          return true;
+        }
+      }
       if ((m = c.match(/^delete\s+effect\s+(\d+)$/))) return deleteEffect(Number(m[1]));
       if ((m = c.match(/^delete\s+effect\s+(.+)$/))) {
         const name = m[1].trim();
@@ -158,7 +166,7 @@
       }
 
       return original(raw);
-    };
+    });
 
     window.__effectChaseCommandLayer = true;
   }

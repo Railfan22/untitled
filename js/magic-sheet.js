@@ -212,7 +212,6 @@
       const title = document.getElementById("topPageTitle");
       if (title) title.textContent = "MAGIC SHEET";
       layoutKey = null;
-      window.log?.("View: magic sheet");
     });
 
     root = document.createElement("div");

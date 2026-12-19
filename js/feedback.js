@@ -167,8 +167,7 @@
     );
   }
 
-  const previousParseCommand = window.parseCommand || window.__lxOriginalParseCommand;
-  window.parseCommand = function(rawCommand) {
+  LXCommands.use("feedback", previousParseCommand => function(rawCommand) {
     const command = String(rawCommand || "").trim().toLowerCase();
 
     if (/^(suggestion|suggestions)$/.test(command)) {
@@ -184,7 +183,7 @@
     return typeof previousParseCommand === "function"
       ? previousParseCommand.apply(this, arguments)
       : undefined;
-  };
+  });
 
   window.LXFeedback = Object.freeze({
     openSuggestion: () => openFeedback("suggestion"),

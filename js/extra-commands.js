@@ -213,14 +213,10 @@
   }
 
   function install() {
-    const previous = window.parseCommand;
-    if (typeof previous !== "function") return setTimeout(install, 300);
-    const wrapped = function (raw) {
+    LXCommands.use("extra-commands", previous => function (raw) {
       try { if (handle(raw)) return; } catch (e) { note("error", e.message, "command"); }
       return previous.apply(this, arguments);
-    };
-    Object.assign(wrapped, previous);
-    window.parseCommand = wrapped; // once: never re-wrapped (see command-line.js)
+    });
   }
 
   window.LXExtraCommands = Object.freeze({ errors: () => issues.slice(), counts: () => ({ ...counts }), checks, clashes, handle });

@@ -692,8 +692,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       btn.classList.add("active");
       $(`page-${btn.dataset.page}`)?.classList.add("active");
-
-      log?.(`View: ${btn.dataset.page}`);
+      // The title and the "View:" log line: index.html, for every page.
     });
   });
 

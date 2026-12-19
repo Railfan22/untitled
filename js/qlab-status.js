@@ -80,7 +80,7 @@
       const pro = String(window.License?.getTier?.() || "").toLowerCase() === "pro";
       const text = pro ? "Light Spark's QLab link is still starting — try again in a moment." : "QLab needs a Pro licence: the QLab link only runs with Pro.";
       show(`NO CUES — ${text}`, "bad");
-      say(`Sync Cues: ${text}`, "warn");
+      if (asked()) say(`Sync Cues: ${text}`, "warn"); // not for the sync Light Spark does by itself at start-up
     } else show("SYNCING…");
     return sent;
   };

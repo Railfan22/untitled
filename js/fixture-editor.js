@@ -439,15 +439,14 @@
     );
   }
 
-  const previousParseCommand = window.parseCommand || window.__lxOriginalParseCommand;
-  window.parseCommand = function(rawCommand) {
+  LXCommands.use("fixture-editor", previousParseCommand => function(rawCommand) {
     const command = String(rawCommand || "").trim().toLowerCase();
     if (/^(fixture\s+editor|fixtureeditor)$/.test(command)) {
       openFixtureEditor();
       return;
     }
     return typeof previousParseCommand === "function" ? previousParseCommand.apply(this, arguments) : undefined;
-  };
+  });
 
   window.LXFixtureEditor = Object.freeze({ open: () => openFixtureEditor(), install: installCustomFixtures });
 

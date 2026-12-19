@@ -645,10 +645,7 @@
   }
 
   function install() {
-    const previous = window.parseCommand;
-    if (typeof previous !== "function") return setTimeout(install, 300);
-    if (previous.__lxSound) return;
-    const wrapped = function (raw) {
+    LXCommands.use("sound-light", previous => function (raw) {
       const c = String(raw || "").trim().toLowerCase();
       if (/^(sound|listen|music|party|beat |stop listening|dj\b|virtual ?dj|os2l|serato|(ableton )?link\b)/.test(c)) {
         const handled = command(raw);
@@ -657,15 +654,10 @@
         return;
       }
       return previous.apply(this, arguments);
-    };
-    Object.assign(wrapped, previous);
-    wrapped.__lxSound = true;
-    window.parseCommand = wrapped;
+    });
   }
 
   window.LXSound = { start, stop, state, command, startParty, stopParty, linkStatus, partyRunning: () => (S().effects || []).some(e => e.type === "party"), djOn, djOff, djMessage, seratoTrack, seratoOn, linkOn, linkOff, linkTimeline, onBeat: f => beatListeners.push(f), settings, raw: st };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => { addEffects(); install(); }, { once: true });
   else { addEffects(); install(); }
-  // Other scripts wrap parseCommand after load: make sure ours is outermost-ish.
-  setTimeout(install, 1500);
 })();

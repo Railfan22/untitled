@@ -487,16 +487,15 @@ return[Math.max(0,Math.min(1,Number(slot.rgb[0])||0)),Math.max(0,Math.min(1,Numb
 function installBlackoutGuard(){
 if(window.__blackoutGuardInstalled)return;
 window.__blackoutGuardInstalled=true;
-const originalParseCommand=window.parseCommand;
-if(typeof originalParseCommand==="function"){
-window.parseCommand=function(command){
+{
+LXCommands.use("blackout-guard",originalParseCommand=>function(command){
 const c=String(command??"").toLowerCase().trim();
 if(c==="blackout")State.blackout=true;
 else if(/^(full|all|all 25|all 50|all half|all 75)$/.test(c))State.blackout=false;
 const result=originalParseCommand.apply(this,arguments);
 updateDMX();
 return result;
-};
+});
 }
 document.addEventListener("click",event=>{
 const button=event.target?.closest?.("[data-action],[data-v]");
