@@ -212,7 +212,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     updateXYDot(state.pan ?? 128, state.tilt ?? 128);
-    updateColourUI(state.hue ?? 0, state.sat ?? 100);
+    updateColourUI(state.hue ?? 0, state.sat ?? 100, state.light ?? 50);
   }
 
   // updateColourUI/setFader are declared inside this DOMContentLoaded
@@ -510,26 +510,38 @@ document.addEventListener("DOMContentLoaded", () => {
   const indicator = $("colourIndicator");
   const preview = $("colourPreview");
 
-  function updateColourUI(hue, sat) {
+  // The wheel is hue around the edge and saturation out from a white
+  // centre, always at full brightness (HSV with V = 100%): the edge is the
+  // pure colour, the middle is white. A light stores HSL (js/dmx.js), so a
+  // pick converts: saturation s on the wheel is HSL hue, sat 100 and
+  // lightness 100 - s/2 (pure colour at 50, white at 100).
+  const wheelToHsl = (hue, s) => ({ hue: Math.round(hue), sat: s > 0 ? 100 : 0, light: Math.round((100 - s / 2) * 10) / 10 });
+  // And back, for where the dot goes: HSL to the wheel's saturation.
+  function hslToWheelSat(sat, light) {
+    const sl = Math.max(0, Math.min(100, Number(sat) || 0)) / 100, l = Math.max(0, Math.min(100, Number(light ?? 50))) / 100;
+    const v = l + sl * Math.min(l, 1 - l);
+    return v <= 0 ? 0 : Math.max(0, Math.min(100, 2 * (1 - l / v) * 100));
+  }
+
+  function updateColourUI(hue, sat, light = 50) {
     if ($("hue")) $("hue").value = hue;
     if ($("sat")) $("sat").value = sat;
 
     if (preview) {
-      preview.style.background = `hsl(${hue},${sat}%,50%)`;
+      preview.style.background = `hsl(${hue},${sat}%,${light}%)`;
     }
 
     if (!wheel || !indicator) return;
 
-    const size = wheel.width;
-    const centre = size / 2;
-    const radius = centre * (sat / 100);
+    // Placed in the wheel's size on screen (CSS can draw it bigger or
+    // smaller than its 220px canvas), relative to where the canvas sits.
+    const w = wheel.offsetWidth || wheel.width;
+    const h = wheel.offsetHeight || wheel.height;
+    const radius = (Math.min(w, h) / 2) * (hslToWheelSat(sat, light) / 100);
     const angle = hue * Math.PI / 180;
-
-    indicator.style.left =
-      `${centre + Math.cos(angle) * radius - 8}px`;
-
-    indicator.style.top =
-      `${centre + Math.sin(angle) * radius - 8}px`;
+    // (.wheel-indicator centres itself with translate(-50%, -50%).)
+    indicator.style.left = `${wheel.offsetLeft + w / 2 + Math.cos(angle) * radius}px`;
+    indicator.style.top = `${wheel.offsetTop + h / 2 + Math.sin(angle) * radius}px`;
   }
 
   if (wheel && indicator && preview) {
@@ -593,7 +605,8 @@ document.addEventListener("DOMContentLoaded", () => {
       const sat =
         Math.min(100, (distance / centre) * 100);
 
-      const [r, g, b] = hslToRgb(hue, sat, 50);
+      const pick = wheelToHsl(hue, sat);
+      const [r, g, b] = hslToRgb(hue, pick.sat, pick.light);
 
       const i = (y * size + x) * 4;
 
@@ -629,9 +642,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const sat =
         Math.min(100, Math.hypot(dx, dy) / centre * 100);
 
-      updateSelected("hue", Math.round(hue));
-      updateSelected("sat", Math.round(sat));
-      updateColourUI(hue, sat);
+      setWheelColour(wheelToHsl(hue, sat));
 
       // A selection mixing a true-RGB and a true-CMY fixture at once,
       // with this wheel the active control (js/controls.js's
@@ -641,6 +652,33 @@ document.addEventListener("DOMContentLoaded", () => {
       // when there's no CMY-capable fixture in the selection, so this
       // is safe to call on every pick regardless.
       window.applyRGBWheelToCMYFixtures?.(hue, sat);
+    }
+
+    // Extra emitters an RGB light mixes in on top of R/G/B. Picking from the
+    // wheel sets the whole colour, so they go off: amber and lime left at
+    // full (a white look) kept every pick near white. Their own faders on
+    // the Colour tab still add them back. (Cyan is only an extra LED on a
+    // light that also has R/G/B; on a CMY light it is the colour itself.)
+    const EXTRA_LEDS = ["w", "white", "amber", "lime", "uv", "cyan"];
+    function setWheelColour(hsl) {
+      const fixtures = getSelectedFixtures();
+      window.LXFixtureInfo?.act?.("deck", "Control Deck", "the colour wheel", 1500, fixtures.map(f => f.id));
+      fixtures.forEach(fixture => {
+        const state = getFixtureState(fixture);
+        if (!state) return;
+        Object.assign(state, hsl);
+        const map = (window.getFixtureDefinition?.(fixture) || {}).map || {};
+        if (["r", "g", "b"].every(k => typeof map[k] === "number")) {
+          for (const k of EXTRA_LEDS) if (typeof map[k] === "number" || (k === "white" && typeof map.w === "number")) state[k] = 0;
+        }
+        State.fixtureStates.set(fixture.id, state);
+      });
+      State.current ||= {};
+      Object.assign(State.current, hsl);
+      if (typeof updateDMX === "function") updateDMX();
+      if (typeof sendToVisualizer === "function") sendToVisualizer();
+      updateColourUI(hsl.hue, hsl.sat, hsl.light);
+      window.syncControlsFromSelection?.();
     }
 
     drawWheel();

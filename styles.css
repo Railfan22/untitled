@@ -1128,6 +1128,11 @@ select:focus-visible {
   margin-bottom: 6px;
 }
 
+/* "Built-in programmes": an All off button and a line saying what they do. */
+.dynamic-group-heading:has(.dynamic-group-off) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dynamic-group-off { font-size: 10px; letter-spacing: .5px; padding: 3px 10px; text-transform: none; }
+.dynamic-group-note { color: #8a9694; font-size: 11px; line-height: 1.35; margin: -2px 0 6px; }
+
 .dynamic-row {
   margin-top: 6px;
 }

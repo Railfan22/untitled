@@ -313,7 +313,7 @@
       .lx-notset > .control-heading .fader-val,.lx-notset > .dynamic-field-val{display:none}
       .lx-notset input[type="range"]{opacity:.35}
       .lx-notset .xy-dot,.lx-notset .wheel-indicator{opacity:0}
-      .lx-notset .colour-wheel{opacity:.4;filter:saturate(.35)}
+      .lx-notset .colour-wheel{opacity:.6}
       .lx-notset .colour-swatch{background:repeating-linear-gradient(135deg,#141c20 0 6px,#0e1519 6px 12px)!important;box-shadow:none!important}
       .lx-notset .xy-pad{opacity:.55}
       .dynamic-field.lx-notset .dynamic-field-label{color:#6f7d7a}
