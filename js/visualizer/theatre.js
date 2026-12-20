@@ -7,6 +7,7 @@
 // files read them live).
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { speedUpRaycast } from "./fast-raycast.js";
 import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { FINISHES, bounds, buildItem, defaultVenue, hangLines, surface } from "./venue.js";
@@ -230,6 +231,7 @@ function loadModel(item, asset, add) {
     object.traverse(o => {
       if (!o.isMesh) return;
       o.userData.sharedGeometry = true;
+      speedUpRaycast(o); // beams find what they land on without testing every triangle
       if (asset.type === "stl") o.material = surface(item.color, item.material);
       else if (o.material && !o.material.isMeshStandardMaterial) {
         // Lit like everything else (OBJ files come with Phong materials).
