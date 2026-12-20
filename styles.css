@@ -2485,6 +2485,18 @@ body:has(.sidebar:hover) .sidebar [class*="icon"] {
   padding: 8px 0;
 }
 
+.splash-learn {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.splash-learn-text {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-soft);
+}
+
 .splash-new-show {
   padding: 11px 14px;
   border: 1px solid var(--accent-line);

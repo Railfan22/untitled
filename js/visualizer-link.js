@@ -123,6 +123,7 @@
   }
 
   function persist() {
+    if (window.LXDemo?.practising()) return; // the demo's stage isn't yours
     try { localStorage.setItem(STORE, JSON.stringify(State.visualizer)); } catch (_) {}
   }
 

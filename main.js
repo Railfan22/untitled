@@ -684,7 +684,7 @@ function buildApplicationMenu() {
       ]
     }
   ];
-  template.push({ role: 'help', submenu: [page('Command Reference', 'win:commands')] });
+  template.push({ role: 'help', submenu: [page('First Steps Guide', 'first-steps'), page('Open the Demo Show', 'demo'), { type: 'separator' }, page('Command Reference', 'win:commands')] });
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
