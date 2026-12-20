@@ -87,6 +87,20 @@ export function kelvinToRgb(kelvin) {
 export const isTungsten = (def, name = "") =>
   def?.type === "tungsten" || /tungsten|halogen|incandescent/i.test(`${def?.photometrics?.sourceType || ""} ${name}`);
 
+// A lamp with a glowing filament (not an LED made to look like one): it goes
+// orange as it dims. Light rises as about the 3.4th power of the voltage and
+// the filament's temperature as its 0.42nd, so temperature = full x level^0.12.
+// Returns the colour at a level, or null for anything without a filament.
+export function filamentColour(def, name = "") {
+  if (def?.type !== "dimmer" && !(def?.type === "tungsten" && !/\bled\b|performer|\beve\b/i.test(name)) && !/sunstrip|blinder/i.test(name)) return null;
+  const map = def?.map || {};
+  if (["r", "g", "b", "warmWhite", "coolWhite", "cct", "colour", "fog", "haze"].some(key => isChannel(map[key]))) return null;
+  const source = String(def?.photometrics?.sourceType || "").toUpperCase();
+  if (/LED|DISCHARGE|ATMOSPHERIC|MOTOR/.test(source) || def?.vizKind === "profile" || /\beve\b|performer/i.test(name)) return null;
+  const full = Number(def?.photometrics?.colorTemp) > 0 ? Math.min(3400, Number(def.photometrics.colorTemp)) : 3000;
+  return level => kelvinToRgb(full * Math.pow(clamp01(Math.max(level, 0.004)), 0.12));
+}
+
 // Generic colour-macro palette for fixtures whose macro tables we don't have:
 // most LED fixtures step through primaries and mixes in DMX bands.
 const MACRO_PALETTE = [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [1, 0, 1], [0, 1, 1], [1, 0.5, 0], [0.5, 0, 1], [1, 1, 1]].map(linear);
@@ -119,11 +133,16 @@ export function decodeColour(def, read, name = "") {
     ];
     const seen = new Set();
     const mixed = [0, 0, 0];
+    // A light's rated output is with everything on: in an RGBW LED the white
+    // chip alone is a good deal dimmer than that, and so is any colour. (On
+    // paper about 45% and 60%; a little more here, as the eye sees colours.)
+    const [colourShare, whiteShare] = has("w") && has("r") && has("g") && has("b") ? [0.8, 0.6] : [1, 1];
     for (const [key, colour] of emitters) {
       if (!has(key) || seen.has(map[key])) continue;
       seen.add(map[key]);
       const value = level(key);
-      colour.forEach((c, i) => { mixed[i] += c * value; });
+      const share = key === "w" ? whiteShare : colourShare;
+      colour.forEach((c, i) => { mixed[i] += c * value * share; });
     }
     // LED fixtures with "magenta"/"yellow" channels use them as virtual CMY
     // filters over the mix.
@@ -294,6 +313,7 @@ export function decodeFixture(def, frame, base, name = "", manualShutters = null
   return {
     intensity: clamp01(intensity),
     rgb: colour.rgb,
+    filament: filamentColour(def, name),
     strobeRate: strobe.rate,
     beamAngle: decodeBeamAngle(def, read, name, beamAngle),
     // Focus (0 = near, 1 = far; null when the lens is focused by hand) and

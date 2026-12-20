@@ -18,7 +18,8 @@ near(s.intensity, 0.5); assert.deepEqual(s.rgb, [0, 0, 1]);
 // Dimmer + RGBW: white emitter adds warm white.
 const rgbw = { type: "rgbw", map: { dimmer: 0, r: 1, g: 2, b: 3, w: 4 } };
 s = decodeFixture(rgbw, frame({ 0: 255, 4: 255 }), 0);
-near(s.intensity, 1); near(s.rgb[2], 1); assert.ok(s.rgb[0] > 0.7 && s.rgb[0] < 0.9); // the white die (~5700K) reads just cool of the camera's white balance
+near(s.intensity, 0.6); // white alone: the rated output is with every colour on too
+near(s.rgb[2], 1); assert.ok(s.rgb[0] > 0.7 && s.rgb[0] < 0.9); // the white die (~5700K) reads just cool of the camera's white balance
 
 // Colour wheel.
 const wheel = [{ min: 0, max: 25, rgb: [1, 1, 1] }, { min: 26, max: 50, rgb: [1, 0, 0] }];
@@ -74,7 +75,7 @@ assert.deepEqual(s.rgb, [0, 1, 0]);
 
 // "Strobe" in a name is not a Robe: 0 is open.
 const generic6 = { type: "rgbw", map: { dimmer: 0, r: 1, g: 2, b: 3, w: 4, strobe: 5 } };
-near(decodeFixture(generic6, frame({ 0: 255, 1: 255 }), 0, "Generic 6ch (Dimmer/R/G/B/W/Strobe)").intensity, 1);
+near(decodeFixture(generic6, frame({ 0: 255, 1: 255 }), 0, "Generic 6ch (Dimmer/R/G/B/W/Strobe)").intensity, 0.8); // one colour of an RGBW light, not its whole output
 // A real Robe (shared shutter/strobe channel): 0-31 closed, 32 open.
 const robe = { type: "moving", map: { dimmer: 0, strobe: 1, shutter: 1, cyan: 2, magenta: 3, yellow: 4 } };
 assert.equal(decodeFixture(robe, frame({ 0: 255, 1: 0 }), 0).intensity, 0);

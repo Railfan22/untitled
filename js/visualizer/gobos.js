@@ -205,6 +205,18 @@ export function glow() {
   gradient.addColorStop(1, "rgba(255,255,255,0)");
   g.fillStyle = gradient;
   g.fillRect(0, 0, 128, 128);
+  // Faint streaks, as a camera's iris gives a bright light.
+  g.globalCompositeOperation = "lighter";
+  for (let i = 0; i < 4; i++) {
+    g.save();
+    g.translate(64, 64);
+    g.rotate((i * Math.PI) / 4 + 0.2);
+    const streak = g.createLinearGradient(-64, 0, 64, 0);
+    streak.addColorStop(0, "rgba(255,255,255,0)"); streak.addColorStop(0.5, "rgba(255,255,255,0.4)"); streak.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = streak;
+    g.fillRect(-64, -0.6, 128, 1.2);
+    g.restore();
+  }
   glowTexture = new THREE.CanvasTexture(canvas);
   return glowTexture;
 }
