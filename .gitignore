@@ -10,3 +10,6 @@ remote-ios/LXRemote/Info.plist
 
 # Local copy of a real show rig, used by tests/viz-harness.html
 tests/.local-rig.json
+
+# Made by npm run models (Blender saves your home folder path in them)
+assets/blender/

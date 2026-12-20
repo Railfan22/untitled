@@ -7,14 +7,19 @@
 // it), and adds up the light that the haze scatters towards the camera:
 //
 //   light at a point  = intensity (candela) x beam profile / distance²
+//                       x what the haze before it lets through
 //   scattered to eye  = that x haze density x phase(angle) x drifting haze
 //
-// The phase function (Henyey-Greenstein) is why a real beam looks brighter
-// when you look up it towards the fixture. The fixture's mask (gobos,
-// effect wheel, framing; see gobos.js) shapes the cross-section, so
+// Haze droplets throw most light onwards and a little back, so a real beam is
+// far brighter when you look up it towards the fixture than from the side
+// (the phase function: two Henyey-Greenstein lobes). Whatever stands in the
+// beam cuts a shadow through the haze (shadow-atlas.js). The fixture's mask
+// (gobos, effect wheel, framing; see gobos.js) shapes the cross-section, so
 // patterns show in the haze as well as on stage.
 // The number of steps along each ray is set by the quality preset.
 import * as THREE from "three";
+import { HAZE_PER_METRE, PROFILE_GLSL } from "./optics.js";
+import { shadowUniforms } from "./shadow-atlas.js";
 
 const vertexShader = /* glsl */ `
   varying vec3 vWorld;
@@ -27,6 +32,11 @@ const vertexShader = /* glsl */ `
 
 const fragmentShader = /* glsl */ `
   precision highp sampler3D;
+  precision highp sampler2DShadow;
+  uniform float uHasShadow;
+  uniform sampler2DShadow uShadowAtlas;
+  uniform mat4 uShadowMatrix;
+  ${PROFILE_GLSL}
   uniform vec3 uApex;
   uniform vec3 uAxis;
   uniform vec3 uRight;
@@ -60,6 +70,10 @@ const fragmentShader = /* glsl */ `
     vec4 view = uProjectionInverse * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
     return length(view.xyz / view.w);
   }
+
+  // Schlick's form of the Henyey-Greenstein lobe: the same shape without a
+  // pow() at every step.
+  float lobe(float k, float mu) { float d = 1.0 - k * mu; return (1.0 - k * k) / (d * d); }
 
   bool insideCone(vec3 p) {
     vec3 local = p - uApex;
@@ -102,6 +116,13 @@ const fragmentShader = /* glsl */ `
       }
     }
 
+    // Only the part in front of the lens (the cone starts behind it).
+    float along = dot(rd, uAxis), from = uStart - dot(ro - uApex, uAxis);
+    if (along > 1e-5) tEnter = max(tEnter, from / along);
+    else if (along < -1e-5) tExit = min(tExit, from / along);
+    else if (from > 0.0) discard;
+    if (tExit <= tEnter) discard;
+
     // Stop at the first solid surface (stage, set, masking).
     tExit = min(tExit, sceneDistance(gl_FragCoord.xy / uResolution));
     if (tExit <= tEnter) discard;
@@ -109,15 +130,15 @@ const fragmentShader = /* glsl */ `
     float dt = (tExit - tEnter) / float(STEPS);
     // Per-pixel jitter hides banding between the steps.
     float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-    float g = 0.35;
-    float gg = g * g;
     float total = 0.0;
+    // What the haze on the way there, and back to the eye, takes out.
+    float tMid = 0.5 * (tEnter + tExit);
+    float through = exp(-HAZE_LOSS * uHaze * (max(0.0, dot(ro + rd * tMid - uApex, uAxis) - uStart) + tMid));
     for (int i = 0; i < STEPS; i++) {
       float t = tEnter + (float(i) + jitter) * dt;
       vec3 p = ro + rd * t;
       vec3 local = p - uApex;
       float h = dot(local, uAxis);
-      if (h < uStart) continue;
       vec3 radial = local - uAxis * h;
       float radius = h * uTanHalf;
       float r = length(radial) / radius;
@@ -126,20 +147,25 @@ const fragmentShader = /* glsl */ `
       // field with a slightly hotter centre and an edge set by focus; pars,
       // washes and fresnels a bell curve, 50% at the beam angle and 10% at
       // the field angle (the cone's edge, r = 1).
-      float even = (1.0 - smoothstep(1.0 - uSoft, 1.0, r)) * (1.0 - 0.35 * r * r);
-      float bell = exp(-2.3 * r * r) * (1.0 - smoothstep(0.8, 1.0, r));
-      float profile = mix(even, bell, uGauss);
+      float profile = beamProfile(r * r, uSoft, uGauss);
+      if (uHasShadow > 0.5) {
+        // Is anything between the light and this bit of haze?
+        vec4 s = uShadowMatrix * vec4(p, 1.0);
+        vec3 c = s.xyz / s.w;
+        if (c.z < 1.0) profile *= texture(uShadowAtlas, vec3(c.xy, c.z - 0.0002));
+        if (profile <= 0.0) continue;
+      }
       if (uHasMask > 0.5) {
         vec2 uv = vec2(dot(radial, uRight), dot(radial, uUp)) / radius * 0.5 + 0.5;
         profile *= texture2D(uMask, uv).r;
       }
-      // Inverse square, softened right at the lens.
-      float light = profile / (h * h + 0.12);
+      // Inverse square from where the edges meet.
+      float light = profile / (h * h + 0.02);
       float mu = dot(local / max(length(local), 1e-4), -rd);
-      float phase = (1.0 - gg) / pow(1.0 + gg - 2.0 * g * mu, 1.5);
+      float phase = 0.5 * lobe(0.81, mu) + 0.5 * lobe(-0.3, mu);
       total += light * phase * haze(p);
     }
-    gl_FragColor = vec4(uColor * uHaze * total * dt, 1.0);
+    gl_FragColor = vec4(uColor * uHaze * through * total * dt, 1.0);
   }
 `;
 
@@ -169,7 +195,7 @@ export function createBeamMaterial(shared, steps) {
   return new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,
-    defines: { STEPS: steps },
+    defines: { STEPS: steps, HAZE_LOSS: HAZE_PER_METRE.toFixed(4) },
     uniforms: {
       uApex: { value: new THREE.Vector3() },
       uAxis: { value: new THREE.Vector3(0, -1, 0) },
@@ -185,6 +211,9 @@ export function createBeamMaterial(shared, steps) {
       uTime: shared.time,
       uHasMask: { value: 0 },
       uMask: { value: null },
+      uHasShadow: { value: 0 },
+      uShadowAtlas: shadowUniforms.uShadowAtlas,
+      uShadowMatrix: { value: new THREE.Matrix4() },
       uNoise: shared.noise,
       uSceneDepth: shared.depth,
       uResolution: shared.resolution,
@@ -233,6 +262,13 @@ export class BeamVolume {
     if (this.material.defines.STEPS === steps) return;
     this.material.defines.STEPS = steps;
     this.material.needsUpdate = true;
+  }
+
+  // Where this light's shadows are in the atlas, or null.
+  setShadow(matrix) {
+    const u = this.material.uniforms;
+    u.uHasShadow.value = matrix ? 1 : 0;
+    if (matrix) u.uShadowMatrix.value.copy(matrix);
   }
 
   hide() {

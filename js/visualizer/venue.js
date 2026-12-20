@@ -11,6 +11,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { liveTexture } from "./live-video.js";
+import { person } from "./people.js";
+import { detailed } from "./surfaces.js";
 
 // --- What can go in the venue ---------------------------------------------
 
@@ -19,7 +21,7 @@ import { liveTexture } from "./live-video.js";
 const POSES = [["stand", "Standing"], ["arms", "Arms up"], ["sit", "Sitting"], ["walk", "Walking"]];
 export const KINDS = {
   bar: { label: "Lighting bar", group: "Rigging", icon: "━", hang: true, defaults: { w: 10, y: 7, color: "#55585e", material: "metal" }, fields: [["w", "Length", 0.1, 0.5, 40]] },
-  truss: { label: "Truss", group: "Rigging", icon: "▦", hang: true, defaults: { w: 8, size: 0.29, y: 7, color: "#c9cdd2", material: "metal" }, fields: [["w", "Length", 0.1, 0.5, 40], ["size", "Truss size", 0.01, 0.2, 0.6]] },
+  truss: { label: "Truss", group: "Rigging", icon: "▦", hang: true, defaults: { w: 8, size: 0.29, shape: "box", y: 7, color: "#c9cdd2", material: "metal" }, fields: [["w", "Length", 0.1, 0.5, 40], ["size", "Truss size", 0.01, 0.2, 0.9], ["shape", "Type", [["box", "Box truss"], ["lattice", "Roof lattice beam"]]]] },
   boom: { label: "Boom", group: "Rigging", icon: "┃", hang: true, defaults: { h: 3, y: 1, color: "#2a2b2e", material: "metal" }, fields: [["h", "Height", 0.1, 0.5, 8]] },
   drape: { label: "Drape (leg, border, blacks)", group: "Drapes & surfaces", icon: "▥", defaults: { w: 2, h: 7, y: 1, color: "#08080a", material: "velvet", folds: 1 }, fields: [["w", "Width", 0.1, 0.2, 30], ["h", "Height", 0.1, 0.2, 15], ["folds", "Folds", [["1", "Pleated"], ["0", "Flat"]]]] },
   cyc: { label: "Cyclorama", group: "Drapes & surfaces", icon: "▭", defaults: { w: 11, h: 7, y: 1, color: "#e8eaee", material: "matte" }, fields: [["w", "Width", 0.1, 1, 30], ["h", "Height", 0.1, 1, 15]] },
@@ -41,14 +43,14 @@ export const KINDS = {
   bench: { label: "Bench", group: "Furniture", icon: "▭", defaults: { w: 1.8, y: 1, color: "#6b4f3a", material: "satin" }, fields: [["w", "Length", 0.05, 0.6, 6]] },
   bed: { label: "Bed", group: "Furniture", icon: "▬", defaults: { w: 1.5, d: 2.1, y: 1, color: "#5a4636", material: "satin" }, fields: [["w", "Width", 0.05, 0.8, 3], ["d", "Length", 0.05, 1.5, 3]] },
   speaker: { label: "Speaker", group: "Sound", icon: "◘", defaults: { y: 0, model: "point", mount: "stand", color: "#1b1b1e", material: "satin" }, fields: [["model", "Type", [["point", "Point source"], ["array", "Line array"], ["sub", "Subwoofer"], ["wedge", "Monitor wedge"], ["column", "Column"]]], ["mount", "Mounted", [["stand", "On a stand"], ["floor", "On the floor"], ["flown", "Flown"]]]] },
-  seating: { label: "Seating", group: "Audience", icon: "⑉", defaults: { y: 0, rows: 8, perRow: 14, rise: 0.26, aisle: 1, color: "#3c1216", material: "matte" }, fields: [["rows", "Rows", 1, 1, 40], ["perRow", "Seats a row", 1, 1, 60], ["rise", "Rake (per row)", 0.01, 0, 0.6], ["aisle", "Centre aisle", [["1", "Yes"], ["0", "No"]]]] },
+  seating: { label: "Seating", group: "Audience", icon: "⑉", defaults: { y: 0, rows: 8, perRow: 14, rise: 0.26, aisle: 1, pitch: 0.62, depth: 1.1, ends: 0.6, color: "#3c1216", material: "matte" }, fields: [["rows", "Rows", 1, 1, 40], ["perRow", "Seats a row", 1, 1, 60], ["rise", "Rake (per row)", 0.01, 0, 0.6], ["aisle", "Centre aisle", [["1", "Yes"], ["0", "No"]]], ["pitch", "Seat spacing", 0.01, 0.4, 1], ["depth", "Row depth", 0.05, 0.6, 2], ["ends", "Walkway at the ends", 0.1, 0, 4]] },
   person: { label: "Person", group: "People", icon: "♙", defaults: { y: 1, h: 1.75, pose: "stand", color: "#bfae9c", material: "matte" }, fields: [["h", "Height", 0.05, 0.5, 2.4], ["pose", "Pose", POSES]] },
   crowd: { label: "Group of people", group: "People", icon: "♙♙", defaults: { y: 1, count: 6, spacing: 0.8, h: 1.7, color: "#bfae9c", material: "matte" }, fields: [["count", "People", 1, 1, 40], ["spacing", "Apart (m)", 0.05, 0.4, 3], ["h", "Height", 0.05, 0.5, 2.4]] }
 };
 // Kinds that can show a picture (a painted cloth, a backdrop, a photo of the set).
 export const PICTURE_KINDS = new Set(["flat", "cyc", "drape", "gauze", "screen", "box"]);
 export const KIND_GROUPS = ["Rigging", "Drapes & surfaces", "Scenery", "Furniture", "People", "Sound", "Audience"];
-export const MATERIALS = [["matte", "Matte"], ["satin", "Satin"], ["gloss", "Gloss"], ["metal", "Metal"], ["velvet", "Velvet"], ["mirror", "Mirror"]];
+export const MATERIALS = [["matte", "Matte"], ["satin", "Satin"], ["gloss", "Gloss"], ["metal", "Metal"], ["wood", "Wood"], ["velvet", "Velvet"], ["mirror", "Mirror"]];
 
 // --- The default venue: the theatre the visualiser always had --------------
 
@@ -93,11 +95,14 @@ const num = (value, fallback, min = -Infinity, max = Infinity) => {
 };
 const colour = (value, fallback) => (/^#[0-9a-f]{6}$/i.test(String(value)) ? String(value) : fallback);
 
+// How shiny the stage floor is (its roughness).
+export const FINISHES = { matte: 0.85, satin: 0.5, gloss: 0.14 };
+
 export function normaliseVenue(venue) {
   if (!venue || typeof venue !== "object" || !Array.isArray(venue.items)) return null;
   const s = venue.stage || {}, r = venue.room || {}, p = venue.proscenium || {}, t = venue.tabs || {};
-  const stage = { width: num(s.width, 12, 1, 60), depth: num(s.depth, 9, 1, 60), height: num(s.height, 1, 0, 4), color: colour(s.color, "#3b3b40") };
-  const room = { width: num(r.width, 22, 4, 120), height: num(r.height, 11, 3, 40), house: num(r.house, 17, 2, 120), backstage: num(r.backstage, 1, 0, 30), color: colour(r.color, "#101014") };
+  const stage = { width: num(s.width, 12, 1, 60), depth: num(s.depth, 9, 1, 60), height: num(s.height, 1, 0, 4), color: colour(s.color, "#3b3b40"), finish: FINISHES[s.finish] ? s.finish : "satin" };
+  const room = { width: num(r.width, 22, 4, 120), height: num(r.height, 11, 3, 40), house: num(r.house, 17, 2, 120), backstage: num(r.backstage, 1, 0, 30), color: colour(r.color, "#101014"), walls: r.walls === "plain" ? "plain" : "brick" };
   room.width = Math.max(room.width, stage.width + 1);
   const proscenium = { show: p.show !== false, width: num(p.width, stage.width, 1, room.width), height: num(p.height, 8.4, 1, room.height), color: colour(p.color, "#070708") };
   const tabs = { show: t.show !== false && proscenium.show, color: colour(t.color, "#5a0710") };
@@ -185,7 +190,10 @@ export function surface(color, kind = "matte", extra = {}) {
   if (kind === "velvet") material = new THREE.MeshPhysicalMaterial({ ...base, roughness: 0.85, metalness: 0, sheen: 1, sheenRoughness: 0.5, sheenColor: new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.25), side: THREE.DoubleSide });
   else if (kind === "metal") material = new THREE.MeshStandardMaterial({ ...base, roughness: 0.38, metalness: 0.85 });
   else if (kind === "mirror") material = new THREE.MeshStandardMaterial({ ...base, roughness: 0.04, metalness: 1 });
-  else material = new THREE.MeshStandardMaterial({ ...base, roughness: { matte: 0.92, satin: 0.55, gloss: 0.18 }[kind] ?? 0.9, metalness: 0 });
+  else if (kind === "wood") material = detailed(new THREE.MeshStandardMaterial({ ...base, roughness: 0.34, metalness: 0 }), "wood");
+  else if (kind === "brick") material = detailed(new THREE.MeshStandardMaterial({ ...base, roughness: 0.8, metalness: 0 }), "brick");
+  else if (kind === "stage") material = detailed(new THREE.MeshStandardMaterial({ ...base, metalness: 0 }), "stage");
+  else material = detailed(new THREE.MeshStandardMaterial({ ...base, roughness: { matte: 0.92, satin: 0.55, gloss: 0.18 }[kind] ?? 0.9, metalness: 0 }), "paint");
   materialCache.set(key, material);
   return material;
 }
@@ -261,55 +269,28 @@ function trussGeometry(length, size) {
   return mergeGeometries(parts);
 }
 
+// A roof beam along x: two flat chords with a zig-zag between them, as in a school hall.
+function latticeGeometry(length, size) {
+  const parts = [], h = size / 2, bays = Math.max(2, Math.round(length / size)), step = length / bays;
+  for (const y of [h, -h]) parts.push(new THREE.BoxGeometry(length, 0.05, 0.1).translate(0, y, 0));
+  for (let i = 0; i < bays; i++) {
+    const x = -length / 2 + (i + 0.5) * step, turn = Math.atan2(size, step / 2);
+    for (const s of [-1, 1]) parts.push(new THREE.BoxGeometry(Math.hypot(size, step / 2), 0.035, 0.035).rotateZ(s * turn).translate(x - (s * step) / 4, 0, 0));
+  }
+  return mergeGeometries(parts);
+}
+
 function stepsGeometry(w, d, h, count) {
   const parts = [];
   for (let i = 0; i < count; i++) {
     const rise = (h * (i + 1)) / count;
     const depth = d * (1 - i / count);
     const box = new THREE.BoxGeometry(w, rise, depth);
-    box.translate(0, rise / 2, -d / 2 + depth / 2 - (d - depth));
+    box.translate(0, rise / 2, -d / 2 + depth / 2); // all flush at the back
     parts.push(box);
   }
-  // Treads go up away from the audience: front tread lowest.
-  const merged = mergeGeometries(parts);
-  merged.translate(0, 0, d / 2);
-  merged.rotateY(Math.PI);
-  return merged;
-}
-
-// A figure 1.75 m tall (scaled to height), facing the audience (+z).
-// Poses: stand, arms (up), sit (on something 0.45 m high), walk.
-function personGeometry(height, pose = "stand") {
-  const k = height / 1.75;
-  const parts = [];
-  // A part: made, tilted (about x, then z), then put in place.
-  const add = (g, x, y, z, rx = 0, rz = 0) => { if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); g.translate(x * k, y * k, z * k); parts.push(g); };
-  const limb = (r, len) => new THREE.CapsuleGeometry(r * k, len * k, 4, 10);
-  const head = () => new THREE.SphereGeometry(0.115 * k, 16, 12);
-  if (pose === "sit") {
-    add(limb(0.075, 0.34), -0.1, 0.47, 0.2, Math.PI / 2);   // thighs, forward
-    add(limb(0.075, 0.34), 0.1, 0.47, 0.2, Math.PI / 2);
-    add(limb(0.07, 0.36), -0.1, 0.24, 0.4);                  // shins, down
-    add(limb(0.07, 0.36), 0.1, 0.24, 0.4);
-    add(limb(0.18, 0.42), 0, 0.87, 0);                       // body
-    add(limb(0.05, 0.5), -0.26, 0.82, 0.05, 0.25);           // arms, on the lap
-    add(limb(0.05, 0.5), 0.26, 0.82, 0.05, 0.25);
-    add(head(), 0, 1.32, 0);
-  } else {
-    const swing = pose === "walk" ? 0.32 : 0;
-    add(limb(0.075, 0.72), -0.1, 0.45, 0, swing);           // legs
-    add(limb(0.075, 0.72), 0.1, 0.45, 0, -swing);
-    add(limb(0.18, 0.42), 0, 1.15, 0);                       // body
-    if (pose === "arms") {
-      add(limb(0.05, 0.55), -0.3, 1.66, 0, 0, 0.35);         // arms up
-      add(limb(0.05, 0.55), 0.3, 1.66, 0, 0, -0.35);
-    } else {
-      add(limb(0.05, 0.55), -0.26, 1.08, 0, -swing);         // arms
-      add(limb(0.05, 0.55), 0.26, 1.08, 0, swing);
-    }
-    add(head(), 0, 1.6, 0);
-  }
-  return mergeGeometries(parts.map(g => g.toNonIndexed()));
+  // They go up away from the audience: front tread lowest.
+  return mergeGeometries(parts);
 }
 
 // Simple furniture, built from boxes and legs, sitting on y = 0.
@@ -425,25 +406,26 @@ function seatingParts(item, add) {
   const rows = Math.round(item.rows), perRow = Math.round(item.perRow);
   const rise = item.rise, aisle = item.aisle === "1";
   const riser = surface("#121216", "matte");
-  const width = perRow * 0.62 + (aisle ? 1 : 0) + 1.2;
+  const { pitch, depth } = item, wide = Math.min(0.5, pitch - 0.03);
+  const width = perRow * pitch + (aisle ? 1 : 0) + item.ends * 2;
   if (rise > 0) for (let r = 0; r < rows; r++) {
-    const step = new THREE.Mesh(new THREE.BoxGeometry(width, rise * (r + 1), 1.1), riser);
-    step.position.set(0, (rise * (r + 1)) / 2, r * 1.1);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(width, rise * (r + 1), depth), riser);
+    step.position.set(0, (rise * (r + 1)) / 2, r * depth);
     add(step);
   }
   const seatMaterial = surface(item.color, item.material);
-  const seat = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.42, 0.5), seatMaterial, rows * perRow);
-  const back = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.55, 0.08), seatMaterial, rows * perRow);
+  const seat = new THREE.InstancedMesh(mergeGeometries([new THREE.BoxGeometry(wide, 0.09, 0.44).translate(0, 0.2, 0), new THREE.BoxGeometry(0.06, 0.36, 0.3).translate(-wide / 2 + 0.04, -0.02, 0.05), new THREE.BoxGeometry(0.06, 0.36, 0.3).translate(wide / 2 - 0.04, -0.02, 0.05)]), seatMaterial, rows * perRow);
+  const back = new THREE.InstancedMesh(new THREE.BoxGeometry(wide, 0.48, 0.06).rotateX(0.16).translate(0, 0.1, 0), seatMaterial, rows * perRow);
   const dummy = new THREE.Object3D();
   let i = 0;
   for (let r = 0; r < rows; r++) {
     for (let s = 0; s < perRow; s++) {
-      const x = (s - (perRow - 1) / 2) * 0.62 + (aisle ? (s < perRow / 2 ? -0.5 : 0.5) : 0);
+      const x = (s - (perRow - 1) / 2) * pitch + (aisle ? (s < perRow / 2 ? -0.5 : 0.5) : 0);
       const top = (r + 1) * rise;
-      dummy.position.set(x, top + 0.21, r * 1.1);
+      dummy.position.set(x, top + 0.21, r * depth);
       dummy.updateMatrix();
       seat.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(x, top + 0.55, r * 1.1 + 0.26);
+      dummy.position.set(x, top + 0.55, r * depth + 0.24);
       dummy.updateMatrix();
       back.setMatrixAt(i, dummy.matrix);
       i++;
@@ -458,6 +440,8 @@ function facePicture(item, venue, plain) {
   const front = pictured(item, venue);
   return front ? [plain, plain, plain, plain, front, plain] : plain;
 }
+
+const CROWD_TOPS = ["#1f2d4a", "#5b1c22", "#2c4436", "#b9b4aa", "#26262a"];
 
 // The 3D object for one item: a group placed at the item, holding meshes
 // tagged with userData.venueId. solid: meshes beams and pools land on.
@@ -488,7 +472,7 @@ export function buildItem(item, venue, loadModel) {
       break;
     }
     case "truss":
-      mesh(trussGeometry(item.w, item.size), mat, { solid: false, cast: true });
+      mesh(item.shape === "lattice" ? latticeGeometry(item.w, item.size) : trussGeometry(item.w, item.size), mat, { solid: false, cast: true });
       break;
     case "boom": {
       const pole = new THREE.CylinderGeometry(0.024, 0.024, item.h, 10);
@@ -545,16 +529,16 @@ export function buildItem(item, venue, loadModel) {
       break;
     }
     case "person":
-      mesh(personGeometry(item.h, item.pose));
+      add(person(item.h, item.pose, item.color, item.id));
       break;
     case "crowd": {
       // In a loose line across, every other one a step back, different poses.
       const poses = ["stand", "arms", "walk", "stand"];
       for (let i = 0; i < item.count; i++) {
         const x = (i - (item.count - 1) / 2) * item.spacing;
-        const g = personGeometry(item.h * (0.92 + ((i * 37) % 9) / 100), poses[i % poses.length]);
-        g.translate(x, 0, i % 2 ? -0.45 : 0);
-        mesh(g);
+        const one = person(item.h * (0.92 + ((i * 37) % 9) / 100), poses[i % poses.length], i % 3 ? item.color : CROWD_TOPS[i % CROWD_TOPS.length], item.id + i);
+        one.position.set(x, 0, i % 2 ? -0.45 : 0);
+        add(one);
       }
       break;
     }

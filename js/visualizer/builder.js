@@ -146,11 +146,13 @@ export function createBuilder(ctx) {
         <div class="brow" data-part="stage">
           ${field("width", "Width", s.width, 0.1)}${field("depth", "Depth", s.depth, 0.1)}${field("height", "Height", s.height, 0.05)}
           <label class="bf"><span>Floor</span><input data-k="color" type="color" value="${s.color}"></label>
+          ${choice("finish", "Floor finish", [["matte", "Matte"], ["satin", "Satin"], ["gloss", "Gloss (reflects)"]], s.finish)}
         </div>
         <div class="blabel">Room</div>
         <div class="brow" data-part="room">
           ${field("width", "Width", r.width, 0.5)}${field("height", "Height", r.height, 0.5)}${field("house", "Audience depth", r.house, 0.5)}${field("backstage", "Behind stage", r.backstage, 0.5)}
           <label class="bf"><span>Walls</span><input data-k="color" type="color" value="${r.color}"></label>
+          ${choice("walls", "Wall surface", [["brick", "Painted brick"], ["plain", "Plaster"]], r.walls)}
         </div>
         <div class="blabel">Proscenium arch</div>
         <div class="brow" data-part="proscenium">

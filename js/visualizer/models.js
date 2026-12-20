@@ -1,11 +1,11 @@
-// Fixture bodies, modelled on the real things: finned LED pars, fresnels
-// with ring lenses and barn doors, profiles with shutter handles, moving
-// heads with a base, rounded yoke arms and a capsule head, LED bars, strobes,
-// blinders and fog machines. Sizes follow the real models.
+// Fixture bodies. The theatre lights (Showtec Compact Pars, Performer fresnels
+// and profiles, the Chauvet EVE) are modelled in Blender from the real ones
+// (scripts/blender/build-fixtures.py) and matched by name in MODELLED. The
+// rest - moving heads, LED bars, strobes, blinders, fog machines, anything
+// unknown - are built here from simple shapes, to the real things' sizes.
 //
-// Each body is built from simple shapes and then merged into one mesh per
-// material for each moving part (base, yoke, head), so a whole fixture is a
-// handful of draw calls.
+// Either way each moving part (base, yoke, head) is merged into a mesh or two,
+// so a whole fixture is a handful of draw calls.
 //
 // Layout: the root sits on the bar at the clamp. The yoke turns around the
 // vertical (pan); the head tilts at the pivot, `drop` below the yoke; the
@@ -13,6 +13,8 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { FIXTURE_MESHES } from "./fixture-meshes.js";
 
 // Shared materials (never disposed per fixture).
 export const MATERIALS = {
@@ -20,8 +22,102 @@ export const MATERIALS = {
   dark: new THREE.MeshStandardMaterial({ color: 0x0b0b0c, roughness: 0.85, metalness: 0.05 }),
   trim: new THREE.MeshStandardMaterial({ color: 0x2c2e33, roughness: 0.35, metalness: 0.65 }),
   metal: new THREE.MeshStandardMaterial({ color: 0x8b8f96, roughness: 0.32, metalness: 0.9 }),
-  screen: new THREE.MeshBasicMaterial({ color: 0x1d4f8f })
+  screen: new THREE.MeshBasicMaterial({ color: 0x1d4f8f }),
+  painted: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15 }),
+  shadow: new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })
 };
+
+// --- Bodies modelled in Blender ---------------------------------------------
+
+// Which model a fixture is drawn with, by name. The first seven lines are
+// those lights; the last two stand in for close relatives.
+const MODELLED = [
+  ["par18", "par", /compact\s*par\s*18/i],
+  ["par12", "par", /compact\s*par\s*12/i],
+  ["par7", "par", /compact\s*par\s*7/i],
+  ["fresnel1500", "fresnel", /performer.*(fresnel|2000)/i],
+  ["performer", "profile", /performer/i],
+  ["eve50z", "profile", /\beve\b/i],
+  ["fresnel1500", "fresnel", /\beve\b|led/i],
+  ["par18", "par", /generic|18\s*x/i],
+  ["eve50z", "profile", /./]
+];
+export const modelledAs = (kind, name) => MODELLED.find(([, k, match]) => k === kind && match.test(name))?.[0] || null;
+
+const PAINT = { body: 0x1d1e21, dark: 0x0b0b0c, trim: 0x2c2e33, face: 0x101113, blue: 0x14307a, white: 0xb9bcc0, print: 0x9a9ca0 };
+const meshes = new Map(); // "par18.head" → { painted, metal, screen } or a lens's shape
+let clampMeshes = null;
+
+// Merge a Blender object's pieces: everything painted into one shape with its
+// colours on the points, metal and lit screens apart.
+function gather(object) {
+  const groups = { painted: [], metal: [], screen: [], lens: [] };
+  object.updateMatrixWorld(true);
+  object.traverse(o => {
+    if (!o.isMesh) return;
+    const name = o.material.name, g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const key of Object.keys(g.attributes)) if (key !== "position" && key !== "normal") g.deleteAttribute(key);
+    const group = groups[name] ? name : "painted";
+    if (group === "painted") {
+      const c = new THREE.Color(PAINT[name] ?? PAINT.body), n = g.attributes.position.count, colours = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) c.toArray(colours, i * 3);
+      g.setAttribute("color", new THREE.BufferAttribute(colours, 3));
+    }
+    groups[group].push(g);
+  });
+  return Object.fromEntries(Object.entries(groups).filter(([, list]) => list.length).map(([key, list]) => [key, mergeGeometries(list, false)]));
+}
+async function loadMeshes() {
+  const bytes = Uint8Array.from(atob(FIXTURE_MESHES), c => c.charCodeAt(0));
+  const { scene } = await new GLTFLoader().parseAsync(bytes.buffer, "");
+  for (const object of scene.children) {
+    const merged = gather(object);
+    Object.values(merged).forEach(g => { g.userData.shared = true; });
+    meshes.set(object.userData.name, { ...merged, facts: object.userData });
+  }
+  clampMeshes = meshes.get("clamp.base");
+}
+// Before anything is drawn. Without them every light still gets a simple body.
+await loadMeshes().catch(error => console.warn("Couldn't load the fixture models", error));
+
+function partOf(entry) {
+  const group = new THREE.Group();
+  for (const material of ["painted", "metal", "screen"]) {
+    if (!entry[material]) continue;
+    const mesh = new THREE.Mesh(entry[material], MATERIALS[material]);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  return group;
+}
+// What casts the shadow: a plain drum the size of the body, not every fin.
+const DRUM = new THREE.CylinderGeometry(1, 1, 1, 14).rotateX(Math.PI / 2);
+DRUM.userData.shared = true;
+function shadowDrum(geometry, lensZ) {
+  geometry.computeBoundingBox();
+  const { min } = geometry.boundingBox, mesh = new THREE.Mesh(DRUM, MATERIALS.shadow);
+  const r = geometry.boundingBox.max.x * 0.85;
+  mesh.scale.set(r, r, lensZ - min.z);
+  mesh.position.z = (lensZ + min.z) / 2;
+  mesh.castShadow = true;
+  mesh.raycast = () => {};
+  return mesh;
+}
+function modelledBody(id) {
+  const head = meshes.get(`${id}.head`), lens = meshes.get(`${id}.lens`), yoke = meshes.get(`${id}.yoke`);
+  if (!head?.painted || !lens?.lens || !yoke?.painted) return null;
+  const { drop, lensRadius, lensZ, doors, doorZ } = yoke.facts;
+  // Clear glass when it's off; lit in the light's colour when it's on.
+  const glass = new THREE.Mesh(lens.lens, new THREE.MeshStandardMaterial({ color: 0x5d636a, roughness: 0.12, metalness: 0.1, emissive: 0x000000 }));
+  const group = partOf(head);
+  group.add(glass, shadowDrum(head.painted, lensZ));
+  return { head: group, yoke: partOf(yoke), lens: glass, lensRadius, lensZ, doors, doorZ, drop };
+}
+function clampModel() {
+  return clampMeshes ? partOf(clampMeshes) : new THREE.Group();
+}
+// Where the clamp's bolt ends and the light begins.
+const CLAMP_DROP = 0.03;
 
 // Collects shapes per material, then merges them.
 class Part {
@@ -126,14 +222,7 @@ function lensMesh(geometry, kind, repeat = 1) {
 
 // --- Yokes and clamps ------------------------------------------------------
 
-// A hook clamp round the pipe, and a flat U bracket down to the tilt pivot.
-function clampPart(part) {
-  part.add("metal", rbox(0.05, 0.075, 0.06, 0.008), [0, 0.0, 0]);
-  part.add("metal", cylZ(0.008, 0.008, 0.09, 10), [0, 0.02, 0]);
-  part.add("dark", cylX(0.014, 0.03, 12), [0.035, -0.02, 0]);
-  return part;
-}
-
+// A flat U bracket down to the tilt pivot, under a hook clamp.
 function bracket(part, span, drop, { width = 0.04, thick = 0.012, knob = 0.022 } = {}) {
   part.add("body", box(span + thick * 2, thick, width), [0, -0.035, 0]);
   for (const side of [-1, 1]) {
@@ -189,27 +278,6 @@ function fresnelBody(led) {
   const lens = lensMesh(new THREE.CircleGeometry(0.12, 40), led ? "led" : "fresnel");
   lens.position.z = 0.146;
   return { head, lens, lensRadius: 0.12, lensZ: 0.146, drop: 0.25, span: 0.36, knob: 0.034 };
-}
-
-function profileBody() {
-  const head = new Part();
-  head.add("body", rbox(0.2, 0.24, 0.24, 0.02), [0, 0, -0.2]);
-  for (let i = 0; i < 6; i++) head.add("dark", box(0.004, 0.18, 0.012), [0.101, 0, -0.29 + i * 0.035]);
-  head.add("metal", handle(0.06, 0.007), [0, 0.12, -0.2], [Math.PI / 2, 0, 0]);
-  head.add("body", rbox(0.17, 0.17, 0.08, 0.01), [0, 0, -0.045]);
-  // Shutter handles sticking out of the gate.
-  [[0.1, 0, 0, Math.PI / 2], [-0.1, 0, 0, Math.PI / 2], [0, 0.1, 0, 0], [0, -0.1, 0, 0]].forEach(([x, y, , rz], i) => {
-    head.add("metal", new THREE.CylinderGeometry(0.004, 0.004, 0.07, 6), [x * 1.2, y * 1.2, -0.045 + (i % 2) * 0.012], [0, 0, rz]);
-    head.add("dark", new THREE.SphereGeometry(0.01, 8, 6), [x * 1.55, y * 1.55, -0.045 + (i % 2) * 0.012]);
-  });
-  head.add("body", latheZ([[0.07, -0.005], [0.075, 0.1], [0.082, 0.3], [0.09, 0.36], [0.086, 0.372]]));
-  head.add("trim", new THREE.TorusGeometry(0.086, 0.006, 8, 32), [0, 0, 0.365]);
-  head.add("dark", cylZ(0.012, 0.012, 0.03, 12), [0, -0.085, 0.12], [Math.PI / 2, 0, 0]);
-  head.add("dark", cylZ(0.012, 0.012, 0.03, 12), [0, -0.088, 0.24], [Math.PI / 2, 0, 0]);
-  head.add("metal", box(0.2, 0.2, 0.006), [0, 0, 0.38]);
-  const lens = lensMesh(new THREE.CircleGeometry(0.078, 32), "plain");
-  lens.position.z = 0.373;
-  return { head, lens, lensRadius: 0.078, lensZ: 0.373, drop: 0.2, span: 0.28 };
 }
 
 function movingBody(kind, s) {
@@ -305,6 +373,8 @@ function machineBody(kind) {
 // Build the body for one fixture. Returns three.js groups to hang on the
 // fixture's root / yoke / head, plus lens and geometry facts.
 export function buildModel(kind, def, name = "") {
+  const id = modelledAs(kind, name), modelled = id && modelledBody(id);
+  if (modelled) return { ...modelled, kind, id, base: clampModel(), yokeY: -CLAMP_DROP };
   const led = ["rgb", "rgbw", "rgbal", "rgbalc", "bar", "wash"].includes(def?.type) || /led/i.test(name);
   let body;
   switch (kind) {
@@ -312,7 +382,6 @@ export function buildModel(kind, def, name = "") {
     case "movingWash":
     case "movingBeam": body = movingBody(kind, scaleFor(kind, name)); break;
     case "fresnel": body = fresnelBody(led && !/tungsten/i.test(name)); break;
-    case "profile": body = profileBody(); break;
     case "bar": body = barBody(name); break;
     case "strobe": body = strobeBody(); break;
     case "blinder": body = blinderBody(); break;
@@ -326,16 +395,17 @@ export function buildModel(kind, def, name = "") {
   result.head.add(body.lens);
   if (body.onFloor) return result;
 
-  const clamp = clampPart(new Part());
   if (body.base) {
-    body.base.add("metal", rbox(0.05, 0.075, 0.06, 0.008), [0, 0.0, 0]);
     result.base = body.base.build();
     result.yoke = body.yoke.build();
-    result.yokeY = -body.baseDrop;
+    // A moving head hangs from the same clamp: its base is bolted under it.
+    result.base.children.forEach(mesh => mesh.position.setY(-CLAMP_DROP));
+    result.yokeY = -body.baseDrop - CLAMP_DROP;
+    result.base.add(clampModel());
   } else {
-    result.base = clamp.build();
+    result.base = clampModel();
     result.yoke = bracket(new Part(), body.span, body.drop, { knob: body.knob || 0.022 }).build();
-    result.yokeY = -0.03;
+    result.yokeY = -CLAMP_DROP + 0.029; // the bracket's top is 29 mm below its origin
     result.drop = body.drop + 0.035;
   }
   return result;

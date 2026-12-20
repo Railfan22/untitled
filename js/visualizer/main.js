@@ -15,6 +15,8 @@
 // drag its green handle to aim it. Left-drag the empty room to orbit,
 // right-drag to pan, scroll to zoom.
 import { withKnownSpecs } from "./known-fixtures.js";
+import { HAZE_PER_METRE } from "./optics.js";
+import { REFLECTION_GLSL } from "./surfaces.js";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
@@ -54,12 +56,12 @@ const send = message => { try { consoleWindow?.postMessage(message, "*"); } catc
 // beam then looks faint, not white, and pools are the size they really are.
 // (It was ~6x this, so every lit area clipped to white and spread.)
 const LIGHT_SCALE = 0.009;
-const BEAM_SCALE = LIGHT_SCALE * 0.045 / (4 * Math.PI);
+const BEAM_SCALE = LIGHT_SCALE * HAZE_PER_METRE / (4 * Math.PI);
 // Light bouncing off the stage lights everything else a little: the room's
 // surfaces (~500 m², reflecting ~15% on average) share what the lit
 // surfaces reflect.
 const ROOM_AREA = 220;
-const ROOM_REFLECTANCE = 0.25;
+const ROOM_REFLECTANCE = 0.25; // in a black room; more with pale walls
 // A dark theatre is never pitch black to a camera: exit signs, the desk,
 // spill off the stage. Enough to make out the stage, drapes and rig.
 const ROOM_GLOW = 1.2;
@@ -76,10 +78,10 @@ const ROOM_GLOW = 1.2;
 // (Retina), with beams at near full resolution and soft shadows.
 const DPR = window.devicePixelRatio || 1;
 const QUALITY = {
-  low: { label: "Low", pixelRatio: 0.75, beamResolution: 0.25, steps: 10, pool: 8, shadows: 1, shadowSize: 512, bloom: false },
-  medium: { label: "Medium", pixelRatio: 1, beamResolution: 0.4, steps: 16, pool: "all", shadows: 3, shadowSize: 1024, bloom: true },
-  high: { label: "High", pixelRatio: Math.min(DPR, 1.5), beamResolution: 0.55, steps: 26, pool: "all", shadows: 6, shadowSize: 1024, bloom: true, softShadows: true },
-  ultra: { label: "Ultra", pixelRatio: Math.min(DPR, 2), beamResolution: 0.7, steps: 40, pool: "all", shadows: 6, shadowSize: 2048, bloom: true, softShadows: true, everyFrame: true }
+  low: { label: "Low", pixelRatio: 0.75, beamResolution: 0.25, steps: 10, pool: 8, gobos: 2, atlas: 2048, atlasPerFrame: 4, bloom: false },
+  medium: { label: "Medium", pixelRatio: 1, beamResolution: 0.4, steps: 13, pool: "all", gobos: 6, atlas: 4096, atlasPerFrame: 8, bloom: true },
+  high: { label: "High", pixelRatio: Math.min(DPR, 1.5), beamResolution: 0.55, steps: 20, pool: "all", gobos: 8, atlas: 4096, atlasPerFrame: 16, bloom: true },
+  ultra: { label: "Ultra", pixelRatio: Math.min(DPR, 2), beamResolution: 0.7, steps: 32, pool: "all", gobos: 8, atlas: 8192, atlasPerFrame: 64, bloom: true, everyFrame: true }
 };
 const LEVELS = ["low", "medium", "high", "ultra"];
 // Auto starts at Medium (smooth on most laptops) and steps up while there's
@@ -103,10 +105,7 @@ const DEFAULT_SETTINGS = { house: false, work: false, grid: false, targets: true
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
 renderer.setPixelRatio(QUALITY.medium.pixelRatio);
 renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true;
 renderer.localClippingEnabled = true; // pools clipped at a closed curtain
-renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.shadowMap.autoUpdate = false; // redrawn only when a light moves (see shadowsDirty)
 renderer.toneMapping = THREE.NoToneMapping; // done by toneMap below, after the bloom
 renderer.toneMappingExposure = 1;
 renderer.setClearColor(0x000000, 1);
@@ -164,6 +163,7 @@ scene.add(bounce);
 const roomGlow = new THREE.AmbientLight(0x8a90a0, 0);
 scene.add(roomGlow);
 const bounceColour = new THREE.Color();
+const airColour = new THREE.Color(); // all the light in the room, for the haze
 // Local bounce: light reflected off each lit pool lights what's around it
 // (the legs beside it, the set, the lights above, the performer's face from
 // below) in the pool's colour. A soft light just above the brightest pools,
@@ -208,7 +208,7 @@ let shownMachineHaze = -1;
 
 const composer = new EffectComposer(renderer);
 const composite = new ShaderPass({
-  uniforms: { tScene: { value: null }, tBeams: { value: null }, tDepth: { value: null }, beamSize: { value: new THREE.Vector2(1, 1) }, cameraNear: { value: 0.1 }, cameraFar: { value: 120 } },
+  uniforms: { tScene: { value: null }, tBeams: { value: null }, tDepth: { value: null }, uProjection: { value: null }, uProjectionInverse: { value: null }, uUpInView: { value: new THREE.Vector3(0, 1, 0) }, uReflect: { value: 1 }, uAir: { value: new THREE.Vector3() }, uMurk: { value: 0 }, beamSize: { value: new THREE.Vector2(1, 1) }, cameraNear: { value: 0.1 }, cameraFar: { value: 120 } },
   vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
   // Beams pass through unchanged up to a knee, then roll off smoothly
   // (never quite flat), so a beam light that's far brighter than a wash -
@@ -219,6 +219,8 @@ const composite = new ShaderPass({
   // nearby low-resolution pixel at the same depth as itself.
   fragmentShader: `uniform sampler2D tScene; uniform sampler2D tBeams; uniform sampler2D tDepth;
     uniform vec2 beamSize; uniform float cameraNear; uniform float cameraFar; varying vec2 vUv;
+    uniform vec3 uAir; uniform float uMurk;
+    ${REFLECTION_GLSL}
     float linearDepth(vec2 uv) {
       float z = texture2D(tDepth, uv).x * 2.0 - 1.0;
       return (2.0 * cameraNear * cameraFar) / (cameraFar + cameraNear - z * (cameraFar - cameraNear));
@@ -249,7 +251,13 @@ const composite = new ShaderPass({
       // Capped far above white (tone mapping makes anything past ~6 white
       // anyway) so the bloom doesn't smear a tiny, very bright spot into
       // blocky squares.
-      gl_FragColor = vec4(min(texture2D(tScene, vUv).rgb + beams, vec3(8.0)), 1.0);
+      vec4 seen = texture2D(tScene, vUv);
+      float shine = 1.0 - clamp(seen.a, 0.0, 1.0);
+      if (shine > 0.01 && uReflect > 0.0) seen.rgb += reflection(shine);
+      // Haze hides what's further away, and is lit itself by all the light
+      // bouncing round the room.
+      float clear = exp(-uMurk * min(linearDepth(vUv), 40.0));
+      gl_FragColor = vec4(min(seen.rgb * clear + uAir * (1.0 - clear) + beams, vec3(8.0)), 1.0);
     }`
 }, null);
 // Set after construction: ShaderPass copies its uniforms, and render-target
@@ -257,6 +265,8 @@ const composite = new ShaderPass({
 composite.uniforms.tScene.value = sceneTarget.texture;
 composite.uniforms.tBeams.value = beamTarget.texture;
 composite.uniforms.tDepth.value = sceneTarget.depthTexture;
+composite.uniforms.uProjection.value = camera.projectionMatrix;
+composite.uniforms.uProjectionInverse.value = camera.projectionMatrixInverse;
 composite.uniforms.cameraNear.value = camera.near;
 composite.uniforms.cameraFar.value = camera.far;
 // Only genuinely hot things (lenses, the hottest part of a pool) glow.
@@ -328,11 +338,6 @@ function applyQuality(level) {
   beamResolution = q.beamResolution;
   shared.beamSteps = q.steps;
   for (const model of fixtures.values()) model.setBeamSteps(q.steps);
-  const shadowType = q.softShadows ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-  if (renderer.shadowMap.type !== shadowType) {
-    renderer.shadowMap.type = shadowType;
-    scene.traverse(o => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.needsUpdate = true; }); });
-  }
   configurePool();
   bloom.enabled = q.bloom;
   shared.shadowsDirty = true;
@@ -534,6 +539,7 @@ function update() {
   shared.lightScale = LIGHT_SCALE * gain;
   shared.beamScale = BEAM_SCALE * gain;
   bounceColour.setRGB(0, 0, 0);
+  airColour.setRGB(0, 0, 0);
 
   for (const model of fixtures.values()) {
     const base = baseAddress(model.fixture);
@@ -550,6 +556,7 @@ function update() {
       if (model.hit) {
         const [r, g, b] = model.state.rgb, a = model.hit.albedo;
         const flux = model.lumens * model.state.level * 0.85 * (model.behindCurtain ? 0.15 : 1); // little gets past a closed curtain
+        airColour.r += flux * r; airColour.g += flux * g; airColour.b += flux * b;
         bounceColour.r += flux * r * a.r; bounceColour.g += flux * g * a.g; bounceColour.b += flux * b * a.b;
       }
       const k = Math.min(0.08, (model.state.candela * shared.lightScale) / 4000);
@@ -561,10 +568,10 @@ function update() {
   if (s.work) stageLight.r += 0.05, stageLight.g += 0.05, stageLight.b += 0.055;
   // Bounce: lux everywhere = reflected lumens / (room area x (1 - reflectance)).
   // Mostly up from the floor, a little from above.
-  bounceColour.multiplyScalar(shared.lightScale / (ROOM_AREA * (1 - ROOM_REFLECTANCE)));
+  bounceColour.multiplyScalar(shared.lightScale / (ROOM_AREA * (1 - ROOM_REFLECTANCE - 0.45 * theatre.paleness)));
   bounce.groundColor.copy(bounceColour);
   bounce.color.copy(bounceColour).multiplyScalar(0.35);
-  roomGlow.intensity = ROOM_GLOW * shared.lightScale / LIGHT_SCALE;
+  roomGlow.intensity = ROOM_GLOW * shared.lightScale / LIGHT_SCALE / (1 + 8 * theatre.paleness); // the same few lumens, whatever colour the walls are
   const haze = atmosphere.update(dt, machines, s.haze, stageLight, lights);
   // The haze the hazers and smoke machines are making, beside the Room Haze
   // slider (which is only extra haze on top).
@@ -575,11 +582,17 @@ function update() {
     if (el) { el.textContent = machines.length ? `+ hazers ${fromMachines}%` : ""; el.title = machines.length ? "Haze from the hazers and smoke machines in the rig, from their levels" : ""; }
   }
   shared.uniforms.haze.value = haze;
+  // The light in the air: lumens x how far each ray goes (~6 m) / the room's
+  // volume, spread every way; a third of it after bouncing, and more in thick haze.
+  const volume = (ROOM.maxX - ROOM.minX) * ROOM.maxY * (ROOM.maxZ - ROOM.minZ);
+  const air = (shared.lightScale * 6 * (0.35 + 0.5 * Math.min(1.5, haze))) / (4 * Math.PI * volume);
+  composite.uniforms.uAir.value.set(airColour.r * air, airColour.g * air, airColour.b * air);
+  composite.uniforms.uMurk.value = HAZE_PER_METRE * haze;
   if (ball) {
     const state = decodeFixture(definitionOf(ball.fixture), dmx, baseAddress(ball.fixture), ball.fixture.name);
     ball.model.update(dt, state.speed, lights, haze);
   }
-  if (lightPool.update(fixtures.values(), shared.lightScale)) shared.shadowsDirty = true;
+  lightPool.update(fixtures.values(), shared.lightScale);
   updateBounceLights(fixtures.values());
   // Fixtures without a real light draw their pool as a decal instead.
   const lit = new Set(lightPool.owners);
@@ -592,7 +605,7 @@ let keepDrawing = false;
 function animating() {
   if (keepDrawing) return true;
   for (const model of fixtures.values()) if (model.animating) return true;
-  return Boolean((ball && (ball.model.spots.count > 0 || ball.model.spinning)) || atmosphere.busy || drag || curtain.now !== curtain.target || liveActive());
+  return Boolean(lightPool.atlas?.pending || (ball && (ball.model.spots.count > 0 || ball.model.spinning)) || atmosphere.busy || drag || curtain.now !== curtain.target || liveActive());
 }
 
 // Auto quality: step down after 3 slow seconds, up after 8 fast ones. Only
@@ -646,14 +659,14 @@ function render() {
   const t0 = performance.now();
   update();
   const t1 = performance.now();
-  if (shared.shadowsDirty) {
-    renderer.shadowMap.needsUpdate = true;
-    shared.shadowsDirty = false;
-  }
+  lightPool.drawShadows(renderer, [...fixtures.values()], shared.shadowsDirty);
+  shared.shadowsDirty = false;
   renderer.setRenderTarget(sceneTarget);
   renderer.render(scene, camera);
   renderer.setRenderTarget(beamTarget);
   renderer.render(beamScene, camera);
+  composite.uniforms.uUpInView.value.set(0, 1, 0).transformDirection(camera.matrixWorldInverse);
+  composite.uniforms.uReflect.value = quality === "low" ? 0 : 1;
   renderer.setRenderTarget(null);
   // The 3D view in its part of the window, then the flat views beside it.
   views.setForcedSingle(Boolean(builder.active)); // Build mode works in one view

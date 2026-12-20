@@ -9,7 +9,8 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
 import { STLLoader } from "three/addons/loaders/STLLoader.js";
-import { bounds, buildItem, defaultVenue, hangLines, surface } from "./venue.js";
+import { FINISHES, bounds, buildItem, defaultVenue, hangLines, surface } from "./venue.js";
+import { detailed } from "./surfaces.js";
 import { pruneLive } from "./live-video.js";
 
 export const STAGE = { width: 12, depth: 9, height: 1, frontZ: 0 };
@@ -35,7 +36,9 @@ export function buildTheatre(scene) {
   // A faint fill so the room is never pure black (like exit signs and spill).
   // Neutral and dim: a blue-grey fill made a white cyc glow blue in a
   // blackout, when on stage it's dark.
-  scene.add(new THREE.HemisphereLight(0x8a8a8a, 0x0c0c0c, 0.12));
+  const fill = new THREE.HemisphereLight(0x8a8a8a, 0x0c0c0c, 0.12);
+  scene.add(fill);
+  let paleness = 0; // how much light the walls send back, 0 (black) to 1 (white)
   let house = [], lamps = [], work = [];
   const lightsGroup = new THREE.Group();
   scene.add(lightsGroup);
@@ -54,6 +57,8 @@ export function buildTheatre(scene) {
     for (const child of [...structure.children]) { structure.remove(child); child.traverse(o => o.geometry?.dispose()); }
     structureSolids = [];
     const { stage, room, proscenium } = venue;
+    paleness = new THREE.Color(room.color).getHSL({}).l;
+    fill.intensity = 0.12 / (1 + 8 * paleness);
     const add = (geometry, material, position, { receive = true, cast = false, solid = true } = {}) => {
       const mesh = new THREE.Mesh(geometry, material);
       if (position) mesh.position.set(...position);
@@ -65,18 +70,18 @@ export function buildTheatre(scene) {
     };
     // Auditorium floor, room walls and ceiling: dark, so spill and reflections read.
     const width = ROOM.maxX - ROOM.minX, length = ROOM.maxZ - ROOM.minZ, middleZ = (ROOM.maxZ + ROOM.minZ) / 2;
-    add(new THREE.PlaneGeometry(width, length), surface("#16151a", "matte"), [0, 0, middleZ]).rotation.x = -Math.PI / 2;
-    const wall = surface(room.color, "matte");
+    add(new THREE.PlaneGeometry(width, length), surface("#1d1b20", "matte"), [0, 0, middleZ]).rotation.x = -Math.PI / 2;
+    const wall = surface(room.color, room.walls === "brick" ? "brick" : "matte"), ceiling = surface(room.color, "matte");
     const side = new THREE.PlaneGeometry(length, ROOM.maxY);
     add(side, wall, [ROOM.minX, ROOM.maxY / 2, middleZ]).rotation.y = Math.PI / 2;
     add(side, wall, [ROOM.maxX, ROOM.maxY / 2, middleZ]).rotation.y = -Math.PI / 2;
     const end = new THREE.PlaneGeometry(width, ROOM.maxY);
     add(end, wall, [0, ROOM.maxY / 2, ROOM.maxZ]).rotation.y = Math.PI;
     add(end, wall, [0, ROOM.maxY / 2, ROOM.minZ]);
-    add(new THREE.PlaneGeometry(width, length), wall, [0, ROOM.maxY, middleZ]).rotation.x = Math.PI / 2;
+    add(new THREE.PlaneGeometry(width, length), ceiling, [0, ROOM.maxY, middleZ]).rotation.x = Math.PI / 2;
 
-    // Stage: black lino with a slight sheen, like a real dance floor.
-    const deck = new THREE.MeshStandardMaterial({ color: stage.color, roughness: 0.55, metalness: 0 });
+    // Stage: scuffed black lino, as shiny as the venue says.
+    const deck = surface(stage.color, "stage", { roughness: FINISHES[stage.finish] ?? FINISHES.satin });
     if (stage.height > 0) {
       add(new THREE.BoxGeometry(stage.width, stage.height, stage.depth), deck, [0, stage.height / 2, -stage.depth / 2]);
       add(new THREE.BoxGeometry(stage.width, 0.04, 0.05), surface("#3a3a3a", "satin"), [0, stage.height + 0.005, -0.025]);
@@ -177,6 +182,7 @@ export function buildTheatre(scene) {
     items,
     itemsGroup,
     venue: () => current,
+    get paleness() { return paleness; },
     onChange(fn) { onChange = fn; },
     setHouse(on) { switches.house = on; applySwitches(); },
     setWork(on) { switches.work = on; applySwitches(); },
@@ -252,6 +258,7 @@ function buildCurtain(scene) {
     sheen: 1, sheenRoughness: 0.45, sheenColor: new THREE.Color(0xb02a3a), // velvet: a soft bright rim where light skims it
     side: THREE.DoubleSide
   });
+  detailed(material, "cloth");
   const C = { z: -0.45, bottom: 1, top: 8.7, edge: 7.05, overlap: 0.08, gathered: 1.0, pleats: 26, segments: 104 };
   let halves = [];
   let shown = -1;

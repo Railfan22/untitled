@@ -11,6 +11,7 @@ import { BeamVolume } from "./beam.js";
 import { FixtureMask, glow, poolDisc } from "./gobos.js";
 import { archetype, ratedLumens, wheelColour } from "./decode.js";
 import { buildModel, MATERIALS } from "./models.js";
+import { apexBehindLens, penumbraFor, throughHaze } from "./optics.js";
 
 const MOVING = new Set(["movingSpot", "movingWash", "movingBeam"]);
 const ON_FLOOR = new Set(["fogger", "hazer"]);
@@ -90,15 +91,15 @@ export function edgeSoftness(kind, { focus, frost }, throwDistance, manualEdge =
 
 // Barn doors on fresnels: four leaves hinged round the lens that fold in as
 // the blades close.
-function buildBarnDoors(head, lensZ) {
+function buildBarnDoors(head, lensZ, reach) {
   const leaves = [];
-  const leafGeometry = new THREE.PlaneGeometry(0.3, 0.17).rotateX(Math.PI / 2).translate(0, 0, 0.085);
+  const leafGeometry = new THREE.PlaneGeometry(reach * 1.95, reach * 1.1).rotateX(Math.PI / 2).translate(0, 0, reach * 0.55);
   const material = new THREE.MeshStandardMaterial({ color: 0x141416, roughness: 0.7, metalness: 0.3, side: THREE.DoubleSide });
   for (let i = 0; i < 4; i++) {
     const hinge = new THREE.Group();
     hinge.rotation.z = (i * Math.PI) / 2;
     const pivot = new THREE.Group();
-    pivot.position.set(0, 0.155, lensZ + 0.012);
+    pivot.position.set(0, reach, lensZ + 0.012);
     const leaf = new THREE.Mesh(leafGeometry, material);
     leaf.castShadow = true;
     pivot.add(leaf);
@@ -167,7 +168,7 @@ export class Fixture {
       this.yoke.add(this.head);
       this.root.add(this.yoke);
     }
-    this.barnDoors = this.kind === "fresnel" ? buildBarnDoors(this.head, model.lensZ) : null;
+    this.barnDoors = this.kind === "fresnel" ? buildBarnDoors(this.head, model.doorZ ?? model.lensZ, model.doors || 0.155) : null;
 
     this.parts = [];
     this.root.traverse(object => {
@@ -257,7 +258,8 @@ export class Fixture {
     if (!decal || !hit || level <= 0 || this.poolLit || hit.behindCurtain) { if (decal) decal.visible = false; return; }
     const n = hit.normal;
     const cos = Math.max(0.15, Math.abs(axis.dot(n)));
-    const radius = hit.distance * Math.tan(Math.min(1.3, halfAngle * (prism ? 1.6 : 1) * (1 + softness * 0.2)));
+    const away = hit.distance + apexBehindLens(this.lensRadius, halfAngle);
+    const radius = away * Math.tan(Math.min(1.3, halfAngle * (prism ? 1.6 : 1) * (1 + softness * 0.2)));
     const along = tmpU.copy(axis).addScaledVector(n, -axis.dot(n));
     if (along.lengthSq() < 1e-6) along.set(1, 0, 0).addScaledVector(n, -n.x);
     along.normalize();
@@ -268,7 +270,7 @@ export class Fixture {
     const material = decal.material;
     const map = mask || poolDisc(gaussian);
     if (material.map !== map) { material.map = map; material.needsUpdate = true; }
-    const k = (candela * this.shared.lightScale * cos) / (Math.PI * hit.distance * hit.distance);
+    const k = (candela * this.shared.lightScale * cos) / (Math.PI * away * away);
     material.color.setRGB(rgb[0] * k * hit.albedo.r, rgb[1] * k * hit.albedo.g, rgb[2] * k * hit.albedo.b);
     decal.visible = true;
   }
@@ -321,13 +323,20 @@ export class Fixture {
       return this.onFloor ? state.fog * (0.5 + 0.5 * state.fan) : 0;
     }
 
-    let level = state.intensity;
+    // A lamp's filament takes a moment to heat up and longer to cool down
+    // (LEDs are instant).
+    if (state.filament) {
+      const before = this.filament ?? state.intensity;
+      this.filament = before + (state.intensity - before) * (1 - Math.exp(-dt / (state.intensity > before ? 0.09 : 0.2)));
+      if (Math.abs(this.filament - state.intensity) < 0.002) this.filament = state.intensity; else slewing = true;
+    }
+    let level = state.filament ? this.filament : state.intensity;
     const strobing = state.strobeRate > 0;
     if (strobing) level *= (time * state.strobeRate) % 1 < 0.22 ? 1 : 0;
     if (settings.blackout) level = 0;
 
     // Colour wheel scroll: step round the wheel's colours over time.
-    let rgb = state.rgb;
+    let rgb = state.filament ? state.filament(level) : state.rgb;
     if (state.colourScroll > 0) {
       this.colourPhase += state.colourScroll * dt;
       const wheel = Array.isArray(this.def?.colourWheel) && this.def.colourWheel.length ? this.def.colourWheel : null;
@@ -368,12 +377,26 @@ export class Fixture {
     });
 
     // Beam length: to the first solid thing along the axis.
-    if (this.lastAxis.distanceToSquared(axis) > 1e-7 || this.lastApex.distanceToSquared(lensWorld) > 1e-7 || this.solidsVersion !== this.shared.solidsVersion) {
+    if (this.lastAxis.distanceToSquared(axis) > 1e-7 || this.lastApex.distanceToSquared(lensWorld) > 1e-7 || this.solidsVersion !== this.shared.solidsVersion || Math.abs((this.lastSpread ?? 0) - spread) > 1e-3) {
+      this.lastSpread = spread;
       this.solidsVersion = this.shared.solidsVersion; // something it could land on moved (the curtain)
       raycaster.set(lensWorld, axis);
       raycaster.far = 60;
       const hit = raycaster.intersectObjects(this.shared.solids, false)[0];
       this.beamLength = hit ? hit.distance + 0.6 : 30;
+      // One side of a beam can carry on past what its middle hits (over the
+      // edge of a riser, past a performer): the furthest any of it gets.
+      // Used where a shadow stops the rest (drawShadows, light-pool.js).
+      this.beamReach = this.beamLength;
+      const side = new THREE.Vector3().crossVectors(axis, Math.abs(axis.y) > 0.95 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)).normalize();
+      for (let i = 0; i < 6; i++) {
+        const ray = axis.clone().applyAxisAngle(side, spread * 0.85);
+        side.applyAxisAngle(axis, Math.PI / 3);
+        raycaster.set(lensWorld, ray);
+        const edge = raycaster.intersectObjects(this.shared.solids, false)[0];
+        this.beamReach = Math.max(this.beamReach, edge ? edge.distance * Math.cos(spread * 0.85) + 0.6 : 30);
+      }
+      this.beamReach = Math.min(this.beamReach, this.beamLength + 3); // a riser or the stage edge, not the whole house
       // The surface's normal, turned to face the light (a thin surface like
       // the curtain can be hit from either side).
       const normal = hit?.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : null;
@@ -384,7 +407,7 @@ export class Fixture {
         // Landing on the back of the closed curtain: the light stops there.
         behindCurtain: Boolean(hit.object.userData.curtain) && normal.z < 0,
         distance: hit.distance,
-        albedo: hit.object.material?.color?.clone?.() || new THREE.Color(0.2, 0.2, 0.2)
+        albedo: hit.object.material?.userData?.albedo?.clone?.() || hit.object.material?.color?.clone?.() || new THREE.Color(0.2, 0.2, 0.2)
       } : null;
       this.lastAxis.copy(axis);
       this.lastApex.copy(lensWorld);
@@ -405,11 +428,10 @@ export class Fixture {
         side.applyQuaternion(tmpQuat.setFromAxisAngle(axis, around));
         beamAxis = axis.clone().applyQuaternion(tmpQuat.setFromAxisAngle(side, PRISM_SPREAD)).normalize();
       }
-      const tanHalf = Math.tan(Math.max(spread, 0.004));
-      const back = Math.min(0.6, this.lensRadius / tanHalf);
+      const back = apexBehindLens(this.lensRadius, spread);
       const apex = lensWorld.clone().addScaledVector(beamAxis, -back);
       const colour = new THREE.Color(r, g, b).multiplyScalar((candela / facets) * this.shared.beamScale);
-      beam.update({ apex, axis: beamAxis, halfAngle: spread, length: this.beamLength + back, colour, softness, start: back, mask: masks.beam, camera: this.shared.camera, gaussian });
+      beam.update({ apex, axis: beamAxis, halfAngle: spread, length: (this.shadowed ? this.beamReach : this.beamLength) + back, colour, softness, start: back, mask: masks.beam, camera: this.shared.camera, gaussian });
     }
 
     // What the stage-lighting pool needs to light the room for this fixture.
@@ -420,29 +442,33 @@ export class Fixture {
     const line = this.shared.curtainLine;
     this.behindCurtain = line != null && lensWorld.z < line;
     if (this.decalClip) this.decalClip.constant = this.behindCurtain ? line : 1e6;
+    const angle = Math.min(1.5, spread * (state.prism ? 1.6 : 1)), behind = apexBehindLens(this.lensRadius, angle);
     this.light = level > 0 && !this.hit?.behindCurtain && !this.behindCurtain ? {
-      position: lensWorld,
+      // From where the beam's edges meet, behind the lens, with the beam's
+      // own profile: the pool is the end of the beam you see (optics.js).
+      position: lensWorld.clone().addScaledVector(axis, -behind),
       target: lensWorld.clone().addScaledVector(axis, 10),
-      angle: Math.min(1.5, spread * (state.prism ? 1.6 : 1) * (gaussian ? 1 : 1 + softness * 0.2)),
-      // A Gaussian beam fades from the centre: half at the beam angle.
-      penumbra: gaussian ? 0.9 : Math.min(1, 0.02 + softness * 0.9),
+      angle,
+      penumbra: penumbraFor(gaussian, angle, softness),
+      near: +(behind + 0.3).toFixed(3), // in front of its own body
       colour: [r, g, b],
-      intensity: candela,
+      intensity: candela * throughHaze(this.shared.uniforms.haze.value, Math.min(20, this.beamLength)),
       mask: masks.pool
     } : null;
 
     this.updatePoolDecal(level, rgb, candela, axis, spread, gaussian ? 0 : softness, state.prism, masks.pool, gaussian);
 
-    // Lens: lit in the light's colour; glow flares when you look into it.
+    // Lens: lit in the light's colour; it glares when you look into it, and
+    // is only a lit lens from the side.
     const ev = this.shared.exposureGain ?? 1;
     const lensLevel = level * ev * (1.5 + 3 * Math.min(1, this.lumens / 8000));
     this.lens.material.emissive?.setRGB(r * lensLevel, g * lensLevel, b * lensLevel);
     const toCamera = tmpCamera.copy(this.shared.camera.position).sub(lensWorld).normalize();
     const facing = Math.max(0, axis.dot(toCamera));
-    const flare = level * ev * (0.3 + 1.5 * Math.pow(facing, 8));
+    const flare = level * ev * (0.05 + 1.2 * Math.pow(facing, 10));
     this.glow.position.copy(lensWorld).addScaledVector(axis, 0.02);
     this.glow.material.color.setRGB(r * flare, g * flare, b * flare);
-    const size = this.lensRadius * (5 + 12 * Math.pow(facing, 4)) * (0.6 + 0.4 * Math.min(1, this.lumens / 5000));
+    const size = this.lensRadius * (3 + 7 * Math.pow(facing, 10)) * (0.6 + 0.4 * Math.min(1, this.lumens / 5000));
     this.glow.scale.set(size, size, 1);
     this.glow.visible = flare > 0.002;
 
@@ -461,7 +487,7 @@ export class Fixture {
     const shared = new Set(Object.values(MATERIALS));
     this.root.traverse(object => {
       if (!object.isMesh) return;
-      object.geometry?.dispose?.();
+      if (!object.geometry?.userData.shared) object.geometry?.dispose?.();
       if (!shared.has(object.material)) object.material?.dispose?.();
     });
   }
