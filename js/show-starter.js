@@ -48,7 +48,7 @@
     ["Romance Pink", 326, 55, 74, { w: 50 }],
     ["Aurora Green", 150, 80, 50, {}]
   ];
-  const colourValues = ([, hue, sat, light, extra]) => ({ hue, sat, light, w: 0, amber: 0, uv: 0, lime: 0, cyan: 0, magenta: 0, yellow: 0, ...extra });
+  const colourValues = ([, hue, sat, light, extra]) => ({ hue, sat, light, mixW: extra?.w ? 0 : 1, w: 0, amber: 0, uv: 0, lime: 0, cyan: 0, magenta: 0, yellow: 0, ...extra });
   const swatch = ([, h, s, l]) => `hsl(${h} ${s}% ${Math.max(35, Math.min(72, l))}%)`;
   // CMY lights mix by taking away from white.
   function cmyFor([, h, s, l]) {

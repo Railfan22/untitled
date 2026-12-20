@@ -400,6 +400,8 @@ function selectGroup(grp){
 // A whole new colour (hue and sat) also finishes the job on RGB lights: extra
 // white, amber, lime... LEDs the colour doesn't mention go off, and a colour
 // given without a lightness doesn't keep white's 100 (which shows as white).
+// Its white then comes from the white LED (mixW, see rgbwLevels in js/dmx.js),
+// unless the colour says how much white LED it wants itself.
 const EXTRA_LEDS=['w','white','amber','lime','uv','cyan'];
 function withCMY(id,state,values){
   if(!('hue' in values||'sat' in values||'light' in values))return state;
@@ -410,6 +412,7 @@ function withCMY(id,state,values){
     if(Number(state.sat??100)<5)state.light=100;
     else if(Number(state.light??50)>=95)state.light=50;
   }
+  if('hue' in values&&'sat' in values&&!('mixW' in values))state.mixW='w' in values?0:1;
   if('hue' in values&&'sat' in values&&['r','g','b'].every(k=>typeof map[k]==='number')){
     for(const k of EXTRA_LEDS)if(!(k in values)&&(typeof map[k]==='number'||(k==='white'&&typeof map.w==='number')))state[k]=0;
   }
@@ -494,7 +497,7 @@ function coreParseCommand(cmd){
   if(c==='all half')applyLevel(50),log('All @ 50%','ok');
   else if(c==='all 25')applyLevel(25),log('All @ 25%','ok');
   else if(c==='all 75')applyLevel(75),log('All @ 75%','ok');
-  else if(c==='reset'){State.current={intensity:100,hue:0,sat:0,strobe:0,master:100,pan:128,tilt:128};updateDMX?.();return log('Reset to default','ok');}
+  else if(c==='reset'){State.current={intensity:100,hue:0,sat:0,light:100,mixW:1,strobe:0,master:100,pan:128,tilt:128};updateDMX?.();return log('Reset to default','ok');}
   else if(c==='status')return log(`Selected: ${State.selected.size} | Groups: ${State.groups.length} | Cues: ${State.cues.length}`,'ok');
   else if(c==='list groups')return log(State.groups.map(g=>g.name).join(', ')||'No groups saved','ok');
   else if(c==='list cues')return log(State.cues.map((q,i)=>q?`${window.cueLabel(i)}: ${q.name||'Cue'} (${q.fade??800}ms${q.followEnabled?' · Follow '+(q.follow??0)+'s':''})`:`${i+1}: [empty]`).join(', ')||'No cues saved','ok');

@@ -75,7 +75,7 @@ T.suite("Live control and safety", test => {
   test("phone remote: a colour on a white light shows the colour", async () => {
     pars(1); remote({ type: "select", mode: "all" }); await command("1 white");
     remote({ type: "colour", hue: 0, sat: 100 }); await settle(); same(rgb(1), [255, 0, 0], "red");
-    remote({ type: "colour", hue: 0, sat: 0 }); await settle(); same(rgb(1), [255, 255, 255], "white");
+    remote({ type: "colour", hue: 0, sat: 0 }); await settle(); same(dmx(1, "r", "g", "b", "w"), [0, 0, 0, 255], "white");
   });
 
   test("phone remote: the Move pad and a nudge", async () => {

@@ -107,7 +107,7 @@
   ];
 
   function colourValues([, hue, sat, light, extra = {}]) {
-    return { hue, sat, light, w: 0, amber: 0, uv: 0, lime: 0, cyan: 0, magenta: 0, yellow: 0, ...extra };
+    return { hue, sat, light, mixW: extra.w ? 0 : 1, w: 0, amber: 0, uv: 0, lime: 0, cyan: 0, magenta: 0, yellow: 0, ...extra };
   }
 
   // CMY fixtures mix by subtracting from white; everything else takes hue/sat.
@@ -323,7 +323,7 @@
       const keep = {};
       for (const k of ["pan", "panf", "tilt", "tiltf", "zoom", "focus"]) if (current[k] != null) keep[k] = current[k];
       const fresh = typeof window.createFixtureState === "function" ? window.createFixtureState({}) : {};
-      return { ...fresh, ...keep, intensity: 100, master: 100, strobe: 0, hue: 0, sat: 0, light: 100, w: 0 };
+      return { ...fresh, ...keep, intensity: 100, master: 100, strobe: 0, hue: 0, sat: 0, light: 100, mixW: 1, w: 0 };
     };
     const look = (list, stateFor) => ({ globalState: {}, fixtureStates: list.map((r, i) => [r.fixture.id, { ...base(r), ...stateFor(r, i) }]) });
     const colour = name => COLOURS.find(c => c[0] === name);

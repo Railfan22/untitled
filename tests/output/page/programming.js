@@ -13,9 +13,9 @@ T.suite("Palettes, targets and patching", test => {
   });
 
   test("a pale colour palette comes back as the same pale colour", async () => {
-    pars(2); await select(1); wheel(0, 50); const pink = rgb(1); same(pink, [255, 128, 128]); record("Pink", "Colour");
-    await select(2); await apply("Pink"); same(rgb(2), pink);
-    await select(1); wheel(0, 0); record("White", "Colour"); await select(2); await apply("White"); same(rgb(2), [255, 255, 255]);
+    pars(2); await select(1); wheel(0, 50); const pink = dmx(1, "r", "g", "b", "w"); same(pink, [127, 0, 0, 128]); record("Pink", "Colour");
+    await select(2); await apply("Pink"); same(dmx(2, "r", "g", "b", "w"), pink);
+    await select(1); wheel(0, 0); record("White", "Colour"); await select(2); await apply("White"); same(dmx(2, "r", "g", "b", "w"), [0, 0, 0, 255]);
   });
 
   test("a palette made on one light works after another light was used", async () => {

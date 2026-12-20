@@ -64,6 +64,8 @@
     window.finishFade?.();
     const targets = [];
     map.forEach((values, id) => {
+      // A copied look that doesn't mix its white with the white LED stays that way.
+      if ("hue" in values && "sat" in values && !("mixW" in values)) values = { ...values, mixW: 0 };
       const state = { ...clone(stateOf(id)), ...values };
       targets.push([id, typeof window.withCMY === "function" ? window.withCMY(id, state, values) : state]);
     });
@@ -253,6 +255,9 @@
   function retargetPalette(palette, before, lights = palette?.fixtures) {
     if (!palette || !before || pref("paletteUpdatesCues", true) === false) return 0;
     const after = palette.values || {};
+    // A palette from before the white LED was mixed in (mixW): its cues have
+    // none either, and get it with the new colour.
+    const addMix = "mixW" in after && !("mixW" in before);
     const keys = Object.keys(before).filter(k => k in after && JSON.stringify(before[k]) !== JSON.stringify(after[k]));
     if (!keys.length) return 0;
     const ids = new Set((lights || []).map(String));
@@ -268,6 +273,7 @@
         // It's the palette's look if every palette value it holds is the old one.
         if (!has.length || !Object.keys(before).filter(k => k in st).every(k => near(st[k], before[k]))) continue;
         for (const k of has) st[k] = clone(after[k]);
+        if (addMix && has.some(k => k === "hue" || k === "sat" || k === "light" || k === "w")) st.mixW = after.mixW;
         touched = true;
       }
       if (touched) cues++;

@@ -30,7 +30,7 @@ selected:State.selected instanceof Set?State.selected:new Set(),
 groups:Array.isArray(State.groups)?State.groups:[],
 blackout:Boolean(State.blackout),
 current:{
-hue:0,sat:0,light:100,intensity:100,master:100,
+hue:0,sat:0,light:100,mixW:1,intensity:100,master:100,
 pan:128,tilt:128,strobe:0,gobo:0,gobo2:0,gobor:0,gobo2r:0,
 prism:0,prismr:0,focus:0,zoom:0,frost:0,iris:0,rot:0,effect:0,
 speed:0,macro:0,preset:0,shake:0,mode:0,zone:0,fog:0,fana:0,haze:0,fluid:0,colmacro:0,
@@ -251,6 +251,18 @@ else if(hh<4){g=x;b=c;}else if(hh<5){r=x;b=c;}else{r=c;b=x;}
 return[clamp255((r+m)*255),clamp255((g+m)*255),clamp255((b+m)*255)];
 }
 
+// Red, green, blue and white for a light's colour, each 0-255. With mixW at 1
+// (any newly picked colour) the white in it comes from the light's own
+// white LED: what red, green and blue have in common moves over to it. A look
+// without mixW is from before that, or set by the colour faders: exactly its
+// own levels. In between is a fade from one to the other.
+function rgbwLevels(saved,map){
+const rgb=colourHSL(saved.hue??0,saved.sat??100,saved.light??50),own=saved.w??saved.white??0;
+const shared=typeof map?.w==="number"?Math.min(...rgb)*Math.max(0,Math.min(1,Number(saved.mixW)||0)):0;
+return[...rgb.map(v=>v-shared),Math.min(255,(Number(own)||0)+shared)];
+}
+window.rgbwLevels=rgbwLevels;
+
 function colourWheelDMX(def,hue,sat){
     const wheel=getColourWheel(def);
     if(!wheel.length) return clamp255((normaliseHue(hue)/360)*255);
@@ -298,7 +310,7 @@ const intensity=clamp100(saved.intensity??100)/100;
 const faders=window.LXFaders;
 const level=blackout?0:master*Math.max(intensity,faders?faders.levelFor(fixture.id):0)*(faders?faders.grand():1);
 
-const hue=normaliseHue(saved.hue??0),sat=clamp100(saved.sat??100),light=clamp100(saved.light??50);
+const hue=normaliseHue(saved.hue??0),sat=clamp100(saved.sat??100);
 
 if(typeof map.dimmer==="number")write(base,map.dimmer,255*level);
 
@@ -319,7 +331,7 @@ if(typeof map.cct==="number")write(base,map.cct,blackout?0:clamp255(saved.cct??S
 
 const hasRGB=typeof map.r==="number"&&typeof map.g==="number"&&typeof map.b==="number";
 if(hasRGB){
-const rgb=blackout?[0,0,0]:colourHSL(hue,sat,light);
+const rgb=blackout?[0,0,0,0]:rgbwLevels(saved,map);
 // A fixture with its own dimmer takes the level there; its colour channels
 // stay at full colour (scaling both would give 10% x 10% = 1% at 10%).
 // Fixtures without one can only dim through their colour channels.
@@ -327,7 +339,7 @@ const colourLevel=typeof map.dimmer==="number"?(blackout?0:1):level;
 write(base,map.r,rgb[0]*colourLevel);
 write(base,map.g,rgb[1]*colourLevel);
 write(base,map.b,rgb[2]*colourLevel);
-if(typeof map.w==="number")write(base,map.w,blackout?0:(saved.w??saved.white??0)*colourLevel);
+if(typeof map.w==="number")write(base,map.w,rgb[3]*colourLevel);
 }else if(typeof map.colour==="number"){
 // A fixture with real CMY (cyan/magenta/yellow all present) skips the
 // wheel channel entirely rather than writing any computed value to it

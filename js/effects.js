@@ -211,9 +211,10 @@ function fxRestore(effect, ids) {
     const now = typeof window.ensureFixtureState === "function" ? window.ensureFixtureState(id) : null;
     if (!was || !now) continue;
     const back = { ...now, ...JSON.parse(JSON.stringify(was)) };
-    // An effect can add fine pan and tilt, or strobe; a look without them
+    // An effect can add fine pan and tilt, strobe, or the white LED's
+    // share of a colour (mixW); a look without them
     // means 0.
-    for (const k of ["panf", "tiltf", "strobe"]) if (k in back && !(k in was)) back[k] = 0;
+    for (const k of ["panf", "tiltf", "strobe", "mixW"]) if (k in back && !(k in was)) back[k] = 0;
     targets.push([id, back]);
   }
   if (!targets.length || typeof window.fadeTo !== "function") return;
@@ -294,7 +295,7 @@ function startRainbow(options = {}) {
       const hue = (elapsed * speed * 360 + index / Math.max(1, fixtures.length) * 360) % 360;
       const state = fxGetState(fixture); if (!state) return;
       state.hue = hue; state.sat = 100; state.light = 50; state.intensity = fxGetLiveIntensity(fixture); state.master = 100;
-      if ("w" in state) state.w = 0;
+      if ("w" in state) state.w = 0; state.mixW = 1;
     });
   }, fxHasColour);
 }
@@ -324,7 +325,7 @@ function startChaseEffect(options = {}) {
     if (!fixtures.length) return;
     const speed = Math.max(0.1, fxNumber(options.speed, 5));
     const active = Math.floor(elapsed * speed) % fixtures.length;
-    fixtures.forEach((fixture, index) => { const state = fxGetState(fixture); if (!state) return; state.intensity = index === active ? fxGetLiveIntensity(fixture) : 0; state.hue = 0; state.sat = 0; state.light = 100; state.master = 100; });
+    fixtures.forEach((fixture, index) => { const state = fxGetState(fixture); if (!state) return; state.intensity = index === active ? fxGetLiveIntensity(fixture) : 0; state.hue = 0; state.sat = 0; state.mixW = 1; state.light = 100; state.master = 100; });
   }, fxHasColour);
 }
 function startWave(options = {}) {
@@ -370,7 +371,7 @@ function fxCanMove(fixture) {
 function fxColourOf(x) { return x && typeof x === "object" ? { h: fxNumber(x.h, 0), s: fxNumber(x.s, 100), l: fxNumber(x.l, x.s === 0 ? 100 : 50) } : { h: fxNumber(x, 0), s: 100, l: 50 }; }
 function fxSetColour(fixture, state, hue, sat = 100, light = 50) {
   state.hue = ((hue % 360) + 360) % 360; state.sat = sat; state.light = light;
-  if ("w" in state) state.w = 0;
+  if ("w" in state) state.w = 0; state.mixW = 1;
   const map = fxDefinitionMap(fixture);
   if (typeof map.r !== "number" && ["cyan", "magenta", "yellow"].every(k => typeof map[k] === "number")) {
     const s = sat / 100, l = light / 100, a = s * Math.min(l, 1 - l);

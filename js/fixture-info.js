@@ -23,7 +23,7 @@
   const S = () => window.State;
   const ATTRS = [
     { id: "intensity", label: "Intensity", keys: ["intensity"], channels: ["dimmer", "intensity"] },
-    { id: "colour", label: "Colour", keys: ["hue", "sat", "light", "cyan", "magenta", "yellow", "w", "amber", "uv", "colour", "colourr"], channels: ["r", "g", "b", "w", "amber", "lime", "uv", "cyan", "magenta", "yellow", "colour", "warmWhite", "coolWhite", "cto"] },
+    { id: "colour", label: "Colour", keys: ["hue", "sat", "light", "mixW", "cyan", "magenta", "yellow", "w", "amber", "uv", "colour", "colourr"], channels: ["r", "g", "b", "w", "amber", "lime", "uv", "cyan", "magenta", "yellow", "colour", "warmWhite", "coolWhite", "cto"] },
     { id: "pan", label: "Pan", keys: ["pan", "panf"], channels: ["pan", "panf"] },
     { id: "tilt", label: "Tilt", keys: ["tilt", "tiltf"], channels: ["tilt", "tiltf"] },
     { id: "zoom", label: "Zoom", keys: ["zoom"], channels: ["zoom"] },
