@@ -10,9 +10,10 @@
 // Each one goes to the page (js/sound-light.js) as it arrives.
 const net = require('net');
 const os = require('os');
+const { announce } = require('./announce.js');
 
 function createOs2lLink({ onMessage, onStatus }) {
-  let server = null, bonjour = null, advert = null, port = 0;
+  let server = null, announcement = null, port = 0;
   const clients = new Set();
   const status = () => ({ running: Boolean(server), port, clients: clients.size });
   const notify = () => { try { onStatus?.(status()); } catch (_) {} };
@@ -63,12 +64,7 @@ function createOs2lLink({ onMessage, onStatus }) {
       const listen = p => server.listen(p, '0.0.0.0', () => {
         port = server.address().port;
         console.log(`[OS2L] listening on :${port}`);
-        try {
-          const { Bonjour } = require('bonjour-service');
-          let lastWarn = 0;
-          bonjour = new Bonjour({}, err => { if (Date.now() - lastWarn > 60000) { lastWarn = Date.now(); console.warn('[OS2L] Bonjour:', err?.code || err?.message || err); } });
-          advert = bonjour.publish({ name: `Light Spark (${os.hostname()})`, type: 'os2l', protocol: 'tcp', port });
-        } catch (err) { console.warn('[OS2L] Bonjour unavailable:', err.message); }
+        announcement = announce({ name: `Light Spark (${os.hostname()})`, type: 'os2l', port, tag: 'OS2L' });
         notify();
         resolve(status());
       });
@@ -77,8 +73,8 @@ function createOs2lLink({ onMessage, onStatus }) {
   }
 
   function stop() {
-    try { advert?.stop?.(); bonjour?.destroy?.(); } catch (_) {}
-    advert = bonjour = null;
+    announcement?.stop();
+    announcement = null;
     for (const c of clients) { try { c.destroy(); } catch (_) {} }
     clients.clear();
     try { server?.close(); } catch (_) {}
