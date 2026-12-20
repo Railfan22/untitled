@@ -53,6 +53,18 @@ if (chunk.includes(before)) {
   vec2 atlasSpin = vec2( cos( atlasTurn ), sin( atlasTurn ) );`)
     .replace(before, `${before}
     if ( receiveShadow && directLight.visible ) directLight.color *= atlasShadow( uShadowMatrices[ i ], atlasWorld, atlasNormal, ( vec4( directLight.direction, 0.0 ) * viewMatrix ).xyz, atlasSpin );`);
+  // A light that doesn't reach this point (off, or pointing elsewhere) costs
+  // nothing more: three.js would work out its whole shine and then add zero.
+  THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin
+    .replaceAll("RE_Direct( directLight,", "if ( directLight.visible ) RE_Direct( directLight,");
+  // Nor does one that's off or whose cone misses: told apart without a square root.
+  THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin
+    .replace("void getSpotLightInfo( const in SpotLight spotLight, const in vec3 geometryPosition, out IncidentLight light ) {", `$&
+    vec3 off = spotLight.position - geometryPosition;
+    float along = dot( off, spotLight.direction );
+    if ( spotLight.color == vec3( 0.0 ) || ( spotLight.coneCos > 0.0 && ( along <= 0.0 || along * along < 0.9999 * spotLight.coneCos * spotLight.coneCos * dot( off, off ) ) ) ) {
+      light.color = light.direction = vec3( 0.0 ); light.visible = false; return;
+    }`);
   // The surface itself, before any bumps are put on it (surfaces.js).
   THREE.ShaderChunk.normal_fragment_begin += "\nvec3 faceNormalForShadow = normal;";
 } else console.warn("Visualiser: three.js has changed its lights; there won't be any shadows");

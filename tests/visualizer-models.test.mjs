@@ -121,7 +121,7 @@ const { ShadowAtlas, shadowUniforms, MAX_LIGHTS } = await import("../js/visualiz
 
 // People: the right height, dressed, and cheap for a beam to land on.
 const { buildItem, normaliseVenue } = await import("../js/visualizer/venue.js");
-for (const [part, text] of [["lights_fragment_begin", "atlasShadow( uShadowMatrices[ i ]"], ["normal_fragment_maps", "detailAt("], ["dithering_fragment", "faceNormalForShadow"]]) assert.ok(THREE.ShaderChunk[part].includes(text), `${part} is patched`);
+for (const [part, text] of [["lights_fragment_begin", "atlasShadow( uShadowMatrices[ i ]"], ["lights_fragment_begin", "if ( directLight.visible ) RE_Direct("], ["lights_pars_begin", "along * along <"], ["normal_fragment_maps", "detailAt("], ["dithering_fragment", "faceNormalForShadow"]]) assert.ok(THREE.ShaderChunk[part].includes(text), `${part} is patched`);
 const venue = items => normaliseVenue({ items });
 const built = item => { const v = venue([item]); return buildItem(v.items[0], v, () => {}); };
 for (const [pose, tall] of [["stand", 1.75], ["walk", 1.75], ["arms", 2.05], ["sit", 1.36]]) {
