@@ -219,6 +219,8 @@
   }
 
   newShowButton.addEventListener("click", () => dismiss());
+  document.getElementById("splashDemo")?.addEventListener("click", () => { dismiss(); void window.LXDemo?.open({ play: true }); });
+  document.getElementById("splashGuide")?.addEventListener("click", () => { dismiss(); void window.LXFirstSteps?.start(); });
 
   function dismiss() {
     screen.classList.add("splash-hidden");

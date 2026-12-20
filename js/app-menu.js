@@ -40,6 +40,8 @@
       case "open-viz": return window.LXVizFiles?.open();
       case "save-viz": return window.LXVizFiles?.save();
       case "autosave": return window.LXPrefs?.autosave().then(r => window.log?.(r ? `Autosaved to ${r.path}` : "Nothing new to autosave", r ? "ok" : "info"));
+      case "demo": return window.LXDemo?.open();
+      case "first-steps": return window.LXFirstSteps?.start();
       case "clear": return window.parseCommand?.("clear programmer");
       case "new-page": return window.LXCustomPages?.create();
       case "page": return document.querySelector(`.nav-link[data-page="${arg}"]`)?.click();
@@ -93,6 +95,9 @@
       ["clear", "Clear Programmer", ""],
       ["new-page", "New Page…", ""],
       ["viz", "3D Visualiser", ""],
+      "-",
+      ["first-steps", "First steps guide", ""],
+      ["demo", "Open the demo show", ""],
       "-",
       ["quit", `Quit ${NAME}`, key("Q")]
     ];

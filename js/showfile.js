@@ -530,6 +530,13 @@ try { window.initFixtureStates?.(); } catch (_) {}
     catch (error) { report(`Open failed: ${error?.message || error}`, "error"); return null; }
   }
 
+  // A show made by Light Spark itself (js/demo-show.js): opens with no file,
+  // so Save asks for a name. The caller has asked about unsaved changes.
+  function openBuiltIn(show) {
+    restoreShow(show);
+    setCurrent(null);
+  }
+
   function browserSaveShow() {
     const show = snapshotShow();
     const blob = new Blob([JSON.stringify(show, null, 2)], { type: "application/json" });
@@ -693,6 +700,7 @@ try { window.initFixtureStates?.(); } catch (_) {}
     saveCurrent,
     saveAs,
     open: openShow,
+    openBuiltIn,
     current: () => currentPath,
     markSaved,
     isDirty,

@@ -243,6 +243,7 @@
     // The show was saved on another Mac and you haven't said which to keep
     // (js/show-sync.js): don't write over it in the meantime.
     if (window.__lxShowHold) return null;
+    if (window.LXDemo?.throwaway()) return null; // the demo show or the guide
     const state = window.State || {};
     if (!state.fixtures?.length && !state.cues?.length) return null; // nothing to keep yet
     const snap = show.snapshot();
