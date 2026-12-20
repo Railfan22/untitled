@@ -28,6 +28,11 @@ targets:
         NSBonjourServices: ["_lxconsole._tcp"]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+          # iOS doesn't count public IPv6 addresses as local, but they're what
+          # a Personal Hotspot gives the Mac. Only bare addresses (iOS 17+).
+          NSExceptionDomains:
+            "2000::/3": {NSExceptionAllowsInsecureHTTPLoads: true}
+            "fe80::/10": {NSExceptionAllowsInsecureHTTPLoads: true}
 schemes:
   LXRemote:
     build:

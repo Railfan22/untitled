@@ -203,7 +203,7 @@
     [/^qlab\s+test$/, () => (click("qlabTest"), say("Test message sent to QLab", "info"))],
     [/^midi\s+(connect|disconnect|refresh|learn|clear)$/, m => (click({ connect: "midiConnect", disconnect: "midiDisconnect", refresh: "midiRefresh", learn: "midiLearn", clear: "midiClearMapping" }[m[1]]), say(`MIDI ${m[1]}`))],
     [/^remote\s+(on|off)$/, m => (window.LXRemote?.setEnabled?.(m[1] === "on"), say(`Phone remote ${m[1]}`))],
-    [/^remote(?:\s+info)?$/, async () => { const i = await window.LXRemote?.getInfo?.(); return say(i ? `Phone remote ${i.enabled ? "on" : "off"}${i.url ? ` — ${i.url}` : ""}${i.pin ? ` · PIN ${i.pin}` : ""}` : "The phone remote isn't available here", "info"); }],
+    [/^remote(?:\s+info)?$/, async () => { const i = await window.LXRemote?.getInfo?.(); return say(i ? `Phone remote ${i.enabled ? "on" : "off"}${i.running && i.addresses?.length ? ` — ${i.addresses.map(a => `${a.includes(":") ? `[${a}]` : a}:${i.port}`).join(" or ")}` : ""}${i.pin ? ` · PIN ${i.pin}` : ""}` : "The phone remote isn't available here", "info"); }],
     [/^remote new pin$/, async () => { await window.LXRemote?.regeneratePin?.(); return say("New phone remote PIN made — remote to see it"); }],
 
     // Faders and master

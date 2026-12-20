@@ -55,7 +55,7 @@ struct ConnectView: View {
                 } header: {
                     Text("On This Wi-Fi")
                 } footer: {
-                    Text("Your iPhone and your Mac need to be on the same Wi-Fi.")
+                    Text("Your iPhone and your Mac need to be on the same Wi-Fi, or your Mac on this iPhone's Personal Hotspot.")
                 }
 
                 Section {
@@ -98,7 +98,7 @@ struct ConnectView: View {
         Discovery.resolve(item.endpoint) { result in
             busy = false
             guard let result else {
-                error = "Couldn't reach \(item.displayName). Check it's on the same Wi-Fi."
+                error = "Couldn't reach \(item.displayName). Check it's on the same Wi-Fi or this iPhone's hotspot. On a hotspot, Light Spark needs to be up to date too."
                 Haptic.error()
                 return
             }
@@ -126,7 +126,7 @@ struct ManualConnectView: View {
             } header: {
                 Text("Address")
             } footer: {
-                Text("In the simulator on your Mac, use 127.0.0.1.")
+                Text("Type it as Light Spark shows it. Long addresses with colons (IPv6) work too. In the simulator on your Mac, use 127.0.0.1.")
             }
 
             Section("PIN") {
@@ -137,7 +137,8 @@ struct ManualConnectView: View {
             Section {
                 Button("Connect") {
                     Haptic.tap()
-                    client.connect(SavedConsole(name: trimmedHost, host: trimmedHost, port: Int(port) ?? 8090, pin: pin.filter(\.isNumber)))
+                    guard let address else { return }
+                    client.connect(SavedConsole(name: address.host, host: address.host, port: address.port ?? Int(port) ?? 8090, pin: pin.filter(\.isNumber)))
                 }
                 .disabled(!ready)
             }
@@ -153,6 +154,7 @@ struct ManualConnectView: View {
         }
     }
 
-    private var trimmedHost: String { host.trimmingCharacters(in: .whitespaces) }
-    private var ready: Bool { !trimmedHost.isEmpty && Int(port) != nil && pin.filter(\.isNumber).count == 6 }
+    /// A port typed with the address beats the Port box.
+    private var address: (host: String, port: Int?)? { HostAddress.parse(host) }
+    private var ready: Bool { address != nil && (address?.port ?? Int(port)) != nil && pin.filter(\.isNumber).count == 6 }
 }
