@@ -143,6 +143,12 @@ const fragmentShader = /* glsl */ `
       float radius = h * uTanHalf;
       float r = length(radial) / radius;
       if (r > 1.0) continue;
+      // A bell-shaped beam leaves the whole lens equally bright (every bit
+      // of the lens sends out its own bell): measured from the lens's edge
+      // rather than its centre, so at the lens it's as wide as the lens,
+      // and further out, where the lens is tiny next to the beam, the same
+      // bell as before.
+      if (uGauss > 0.5) { float lensR = uStart * uTanHalf; r = max(0.0, length(radial) - lensR) / max(1e-4, radius - lensR); }
       // Across the beam: hard-edged optics (profiles, spots) give a flat
       // field with a slightly hotter centre and an edge set by focus; pars,
       // washes and fresnels a bell curve, 50% at the beam angle and 10% at

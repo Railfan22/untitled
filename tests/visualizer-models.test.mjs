@@ -149,3 +149,37 @@ v = normaliseVenue({ stage: { finish: "gloss" }, room: { walls: "plain" }, items
 assert.deepEqual([v.stage.finish, v.room.walls, v.items[0].shape, v.items[1].material, v.items[2].material], ["gloss", "plain", "lattice", "wood", "matte"]);
 
 console.log(`visualiser model tests passed (${lights} lights)`);
+
+// The quick hit test for detailed imported models gives three.js's answer.
+{
+  const { speedUpRaycast } = await import("../js/visualizer/fast-raycast.js");
+  const shapes = [new THREE.TorusKnotGeometry(1, 0.3, 200, 16), new THREE.TorusKnotGeometry(1, 0.3, 160, 12).toNonIndexed()];
+  // Stored as 16-bit numbers, as Blender's exports are.
+  const q = shapes[0].clone(), src = q.attributes.position, packed = new Int16Array(src.count * 3);
+  for (let i = 0; i < src.count * 3; i++) packed[i] = Math.round((src.array[i] / 2) * 32767);
+  q.setAttribute("position", new THREE.BufferAttribute(packed, 3, true)); q.scale(2, 2, 2);
+  shapes.push(q);
+  let checked = 0, rand = 7;
+  const r = () => ((rand = (rand * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  for (const geometry of shapes) for (const side of [THREE.FrontSide, THREE.DoubleSide]) {
+    const plain = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side }));
+    plain.position.set(0.3, 1, -2); plain.rotation.set(0.4, 1.1, 0); plain.scale.set(1.5, 0.8, 1.2); plain.updateMatrixWorld(true);
+    const quick = plain.clone(); speedUpRaycast(quick); quick.updateMatrixWorld(true);
+    assert.notEqual(quick.raycast, plain.raycast, "a detailed mesh gets the quick test");
+    const ray = new THREE.Raycaster();
+    for (let i = 0; i < 1500; i++) {
+      const from = new THREE.Vector3(r() * 6, r() * 6 + 1, r() * 6 + 4);
+      ray.set(from, new THREE.Vector3(0.3 + r() * 2, 1 + r() * 2, -2 + r() * 2).sub(from).normalize());
+      ray.far = i % 5 === 0 ? 5 : Infinity;
+      const want = ray.intersectObject(plain, false)[0], got = ray.intersectObject(quick, false)[0];
+      assert.equal(!!got, !!want, `ray ${i}: hit or miss`);
+      if (!want) continue;
+      near(got.distance, want.distance, 1e-4, `ray ${i} distance`);
+      near(got.point.distanceTo(want.point), 0, 1e-4, `ray ${i} point`);
+      near(got.face.normal.dot(want.face.normal), 1, 1e-4, `ray ${i} face normal`);
+      checked++;
+    }
+  }
+  assert.ok(checked > 1000, `enough rays hit to compare (${checked})`);
+  console.log(`quick hit test matches three.js on ${checked} hits`);
+}
