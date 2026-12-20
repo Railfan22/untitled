@@ -18,7 +18,9 @@ console's remote server directly:
 Built from standard iPhone parts (lists, the tab bar, system buttons and sliders), so it looks
 and works like Apple's own apps, in light or dark mode.
 
-- **Connect**: Light Spark on this Wi-Fi (tap it, enter the PIN), or Enter Address
+- **Connect**: Light Spark on this Wi-Fi (tap it, enter the PIN), or Enter Address. It uses
+  IPv4 where that works, else IPv6: with the Mac on a newer iPhone's Personal Hotspot there is
+  only IPv6. The console only lets in devices on its own network
 - **Cues**: the cue list song by song; tap a cue to go to it or make it next; Next, its GO
   note, Back and Go always at the bottom; Blackout at the top
 - **Lights**: groups, and every light with a tick when selected; search; Select All / Clear

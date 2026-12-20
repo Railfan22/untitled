@@ -105,7 +105,7 @@ final class RemoteClient: ObservableObject {
     private func authenticate(_ target: SavedConsole) async throws -> String {
         var parts = URLComponents()
         parts.scheme = "http"
-        parts.host = target.host
+        parts.host = HostAddress.forURL(target.host)
         parts.port = target.port
         parts.path = "/auth"
         guard let url = parts.url else { throw AuthError.unreachable }
@@ -126,7 +126,7 @@ final class RemoteClient: ObservableObject {
     private func open(_ target: SavedConsole, token: String, gen: Int) {
         var parts = URLComponents()
         parts.scheme = "ws"
-        parts.host = target.host
+        parts.host = HostAddress.forURL(target.host)
         parts.port = target.port
         parts.path = "/"
         parts.queryItems = [URLQueryItem(name: "token", value: token)]
