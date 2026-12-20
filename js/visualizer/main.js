@@ -81,7 +81,7 @@ const QUALITY = {
   low: { label: "Low", pixelRatio: 0.75, beamResolution: 0.25, steps: 10, pool: 8, gobos: 2, atlas: 2048, atlasPerFrame: 4, bloom: false },
   medium: { label: "Medium", pixelRatio: 1, beamResolution: 0.4, steps: 13, pool: "all", gobos: 6, atlas: 4096, atlasPerFrame: 8, bloom: true },
   high: { label: "High", pixelRatio: Math.min(DPR, 1.5), beamResolution: 0.55, steps: 20, pool: "all", gobos: 8, atlas: 4096, atlasPerFrame: 16, bloom: true },
-  ultra: { label: "Ultra", pixelRatio: Math.min(DPR, 2), beamResolution: 0.7, steps: 32, pool: "all", gobos: 8, atlas: 8192, atlasPerFrame: 64, bloom: true, everyFrame: true }
+  ultra: { label: "Ultra", pixelRatio: Math.min(DPR, 2), beamResolution: 0.5, steps: 32, pool: "all", gobos: 8, atlas: 8192, atlasPerFrame: 64, bloom: true, everyFrame: true }
 };
 const LEVELS = ["low", "medium", "high", "ultra"];
 // Auto starts at Medium (smooth on most laptops) and steps up while there's
