@@ -34,7 +34,7 @@
   let host = null;
   let pinned = null;       // the cue object being looked at, or null = follow live
   let shownCue = null, shownKey = "";
-  let railKey = "";
+  let railKey = "", railCue = null;
 
   // ------------------------------------------------------------ which cue
 
@@ -435,8 +435,18 @@
     if (rk !== railKey) {
       railKey = rk;
       const list = host.querySelector(".ci-cues");
+      const top = list.scrollTop;
       list.innerHTML = rail();
-      list.querySelector(".ci-cue.at")?.scrollIntoView({ block: "nearest" });
+      list.scrollTop = top;
+      // Show the cue when a different one is picked, by scrolling this list only:
+      // scrollIntoView would drag the whole page down after every edit.
+      const at = list.querySelector(".ci-cue.at");
+      if (at && cue !== railCue) {
+        const row = at.getBoundingClientRect(), box = list.getBoundingClientRect();
+        if (row.top < box.top) list.scrollTop -= box.top - row.top;
+        else if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom;
+      }
+      railCue = cue;
     }
     // The editor: not while you're typing in it.
     const main = host.querySelector(".ci-main");
