@@ -29,6 +29,7 @@
     "sound-light",        // sound, listen, party, dj, os2l, serato, link
     "show-control",       // timecode / tc, MSC
     "effect-chase",       // new effect, run effect N, run chase N
+    "tools",              // other cue lists, blind 5, presets, macros, park, spots
     "command-line",       // undo/redo, selections and levels, sneak, info, help, focus…
     "fast-programming",   // fans, copy light, highlight, effects by type
     "visualizer-link",    // curtain open/close

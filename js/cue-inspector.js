@@ -144,6 +144,9 @@
       return changed(cue, v === "" ? "leaves the curtain as it is" : v === "1" ? "opens the curtain" : "closes the curtain");
     }
     if (a === "disabled") { cue.disabled = !cue.disabled; if (!cue.disabled) delete cue.disabled; return changed(cue, cue.disabled ? "disabled — GO skips it" : "enabled"); }
+    if (a === "assert") { if (cue.assert) delete cue.assert; else cue.assert = true; return changed(cue, cue.assert ? "asserts: takes every light back from the other cue lists" : "no longer asserts"); }
+    if (a === "straight") { if (cue.colourPath) delete cue.colourPath; else cue.colourPath = "straight"; return changed(cue, cue.colourPath ? "colours fade straight across" : "colours fade round the colour wheel"); }
+    if (a === "blind") return void window.LXBlindEdit?.open(label(S().cues.indexOf(cue)));
     if (a === "mib") { cue.noMib = !cue.noMib; return changed(cue, `move in black ${cue.noMib ? "off" : "on"}`); }
     if (a === "block") { window.parseCommand?.(`${cue.mode === "track" ? "block" : "track"} cue ${n}`); return render(true); }
     if (a === "noeffect") { cue.effect = null; cue.effects = []; return changed(cue, "effect removed"); }
@@ -335,6 +338,7 @@
           <button type="button" class="btn-primary" data-a="go" title="Play this cue now">▶ Go</button>
           <button type="button" class="btn-secondary" data-a="next" title="GO plays this one next">Next</button>
           <button type="button" class="btn-secondary" data-a="update" title="Save what's on stage into this cue">Update</button>
+          <button type="button" class="btn-secondary" data-a="blind" title="Change this cue while the show carries on">Edit blind</button>
           <button type="button" class="btn-secondary" data-a="duplicate" title="Copy to a new cue right after">Duplicate</button>
           <button type="button" class="btn-secondary" data-a="insert" title="Load what this cue programs into the Control Deck">Insert</button>
           <button type="button" class="btn-secondary ci-danger" data-a="delete">Delete</button>
@@ -372,6 +376,8 @@
           <h4>Behaviour</h4>
           <button type="button" class="ci-check${cue.mode === "track" ? " on" : ""}" data-a="block"><i></i><span><b>Tracked</b> — stores only what changed; off = a block cue with its whole look</span></button>
           <button type="button" class="ci-check${!cue.noMib ? " on" : ""}" data-a="mib"><i></i><span><b>Move in black</b> — moving lights preset in the dark before this cue</span></button>
+          <button type="button" class="ci-check${cue.colourPath === "straight" ? " on" : ""}" data-a="straight"><i></i><span><b>Straight colour fade</b> — mixes one colour into the other instead of going round the colour wheel</span></button>
+          <button type="button" class="ci-check${cue.assert ? " on" : ""}" data-a="assert"><i></i><span><b>Assert</b> — takes every light back from the other cue lists</span></button>
           <button type="button" class="ci-check${cue.disabled ? " on warn" : ""}" data-a="disabled"><i></i><span><b>Disabled</b> — GO skips this cue (you can still go to it directly)</span></button>
           ${curtainRow(cue, i)}
           ${cueEffects(cue).map((e, n) => `<div class="ci-line">Effect: <b>${esc(e.name || e.type)}</b> <span class="ci-muted">${(e.fixtureIds || []).length} lights · ${e.beats > 0 ? `${window.LXTempo?.describeBeats?.(e.beats) || `${e.beats} beats`} (tempo)` : `speed ${e.speed || 1}`}</span> <button type="button" class="btn-secondary ci-small" data-a="fx:del:${n}">Remove</button></div>`).join("")}

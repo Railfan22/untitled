@@ -32,7 +32,9 @@
   // ------------------------------------------------------------ playback
 
   // Everything the cue list is doing stops, and its lights go out.
-  function kill(seconds = 0, quiet = false) {
+  const kill = (seconds = 0, quiet = false) => window.LXStage.run(() => killNow(seconds, quiet));
+  function killNow(seconds, quiet) {
+    window.LXCueLists?.releaseAll(seconds * 1000, true);
     const s = S();
     window.stopCueTimers?.();
     window.stopCueEffect?.();
@@ -54,7 +56,9 @@
     return true;
   }
 
-  function killAll(seconds = 0) {
+  const killAll = (seconds = 0) => window.LXStage.run(() => killAllNow(seconds));
+  function killAllNow(seconds) {
+    window.LXMacros?.stopAll(true);
     kill(seconds, true);
     window.stopEffect?.(true);
     window.stopChase?.(false);
@@ -208,7 +212,7 @@
     [re(`(?:grand ?master|gm|master)\\s*(?:@\\s*)?(full|out|\\d+)%?`), m => { const v = m[1] === "full" ? 100 : m[1] === "out" ? 0 : Number(m[1]); window.LXFaders?.setGrand?.(v); return say(`Grand master ${v}%`); }],
     [re(`(?:fader|sub)\\s+(\\d+)\\s*(?:@|at)\\s*(full|out|\\d+)%?`), m => { const v = m[2] === "full" ? 100 : m[2] === "out" ? 0 : Number(m[2]); window.LXFaders?.setFader?.(Number(m[1]), v); return say(`Fader ${m[1]} @ ${v}%`); }],
     [/^(?:fader|sub)\s+(\d+)\s+flash$/, m => { const n = Number(m[1]); window.LXFaders?.flashFader?.(n, true); setTimeout(() => window.LXFaders?.flashFader?.(n, false), 600); return say(`Flash fader ${n}`); }],
-    [/^(?:faders|all faders)\s+(?:@\s*)?(?:out|0)$/, () => { for (let n = 1; n <= (window.LXFaders?.count || 0); n++) window.LXFaders.setFader(n, 0); return say("Every fader out"); }],
+    [/^(?:faders|all faders)\s+(?:@\s*)?(?:out|0)$/, () => { for (let n = 1; n <= (window.LXFaders?.count || 0); n++) if (window.LXFaders.typeOf(n) !== "limit") window.LXFaders.setFader(n, 0); return say("Every fader out"); }],
 
     // Selection
     [/^select all$/, () => select(fixtures().map(f => f.id), "lights (all)")],

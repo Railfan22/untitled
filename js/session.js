@@ -54,7 +54,7 @@
 
   // --------------------------------------------------------- show sync
 
-  const PARTS = ["fixtures", "groups", "cues", "chases", "savedEffects", "palettes", "targets", "visualizer", "effectTargetMode", "effectTargetIds"];
+  const PARTS = ["fixtures", "groups", "cues", "chases", "savedEffects", "palettes", "targets", "cueLists", "macros", "snapshots", "sheets", "parked", "visualizer", "effectTargetMode", "effectTargetIds"];
   const synced = {};             // part -> JSON last sent or received
   let applying = false;          // applying incoming data: don't echo it back
 
@@ -91,6 +91,8 @@
         else if (p === "savedEffects") { s.savedEffects = value || {}; window.renderEffectsList?.(); }
         else if (p === "palettes") { s.palettes = value || []; window.Palettes?.refresh?.(); }
         else if (p === "targets") { s.targets = value || []; window.Targets?.refresh?.(); }
+        else if (p === "cueLists") { s.cueLists = value || []; window.LXCueLists?.changed(); }
+        else if (["macros", "snapshots", "sheets", "parked"].includes(p)) { s[p] = value || []; window.LXTools?.refresh(); }
         else if (p === "visualizer") { if (value) s.visualizer = value; }
         else if (p === "effectTargetMode") s.effectTargetMode = value || "selected";
         else if (p === "effectTargetIds") s.effectTargetIds = new Set(Array.isArray(value) ? value : []);
@@ -106,7 +108,8 @@
 
   // 2 decimal places is far finer than DMX, and keeps updates small on Wi-Fi.
   const round = (k, v) => (typeof v === "number" && !Number.isInteger(v) ? Math.round(v * 100) / 100 : v);
-  function sendLive(force = false) {
+  const sendLive = (force = false) => window.LXStage.run(() => sendLiveNow(force));
+  function sendLiveNow(force) {
     const s = S();
     if (!s?.fixtureStates) return;
     const states = [];
@@ -120,6 +123,7 @@
       effects: (s.effects || []).map(e => ({ id: e.id, type: e.type, name: e.name, speed: e.speed, fixtureIds: e.ids instanceof Set ? [...e.ids] : e.fixtureIds || [], levels: e.levels instanceof Map ? Object.fromEntries(e.levels) : e.levels || {} })),
       fade: fadeInfo && performance.now() - fadeInfo.start < fadeInfo.fade ? { index: fadeInfo.index, left: fadeInfo.fade - (performance.now() - fadeInfo.start) } : null,
       tc: window.LXTimecode?.now?.() ?? null,
+      lists: window.LXCueLists?.running() || [],
       view: viewState()
     };
     const key = JSON.stringify(head);
@@ -180,7 +184,8 @@
   const applied = new Map();     // id -> state object as applied
   const touched = new Map();     // id -> { key: when changed here }
 
-  function applyLive(msg) {
+  const applyLive = (msg) => window.LXStage.run(() => applyLiveNow(msg));
+  function applyLiveNow(msg) {
     const s = S();
     if (!s) return;
     lastFromController = performance.now();
@@ -207,13 +212,15 @@
     s.effects = (msg.effects || []).map(e => ({ ...e, ids: new Set(e.fixtureIds || []), levels: new Map(Object.entries(e.levels || {})) }));
     window.renderRunningEffects?.();
     s.blackout = msg.blackout;
+    window.LXCueLists?.follow(msg.lists);
     applyView(msg.view);
     try { window.updateDMX?.(); window.sendToVisualizer?.(); } catch (_) {}
     if (cueChanged) window.renderCues?.();
   }
 
   // Client: send what's been changed here.
-  function sendLocalChanges() {
+  const sendLocalChanges = () => window.LXStage.run(() => sendLocalChangesNow());
+  function sendLocalChangesNow() {
     const s = S();
     if (!s?.fixtureStates || !joined) return;
     const out = [];
@@ -221,6 +228,11 @@
     s.fixtureStates.forEach((st, id) => {
       const was = applied.get(id);
       if (!was) return;
+      // Not in this computer's partition: put it back instead of sending it.
+      if (window.LXPartition && !window.LXPartition.allows(id)) {
+        if (Object.keys(st).some(k => JSON.stringify(st[k]) !== JSON.stringify(was[k]))) { s.fixtureStates.set(id, { ...was }); window.LXPartition.refused(id); }
+        return;
+      }
       const part = {};
       for (const k of Object.keys(st)) {
         const a = st[k], b = was[k];
@@ -245,7 +257,7 @@
   const pack = v => JSON.parse(JSON.stringify(v, (k, x) => (x instanceof Map ? { __map: [...x] } : x instanceof Set ? { __set: [...x] } : x)));
   const unpack = v => JSON.parse(JSON.stringify(v), (k, x) => (x && typeof x === "object" && x.__map ? new Map(x.__map) : x && typeof x === "object" && x.__set ? new Set(x.__set) : x));
 
-  const PLAYBACK = ["goToCue", "goNextCue", "goPreviousCue", "startChase", "stopChase", "applySavedEffect", "startEffect", "stopEffect", "clearProgrammer", "consoleBlackout", "emergencyWhite"];
+  const PLAYBACK = ["goToCue", "goNextCue", "goPreviousCue", "startChase", "stopChase", "applySavedEffect", "startEffect", "stopEffect", "clearProgrammer", "consoleBlackout", "emergencyWhite", "goListCue", "listTransport"];
   const EDITS = ["recordCue", "updateCue", "deleteCue", "recordNextCue", "saveChase", "recordSnapshotChase", "fadeTo"];
   const originals = {};
   let warned = 0;
@@ -279,7 +291,7 @@
           if (role === "standalone" || inControl && role !== "client") return fn.apply(this, args);
           if (viewOnly()) return blocked(name);
           if (forwards() && PLAYBACK.includes(name)) {
-            link.send({ type: "call", fn: name, args: pack(args), selected: [...(S().selected || [])] }, role === "primary" ? controller : null);
+            link.send({ type: "call", fn: name, args: pack(args), selected: [...(S().selected || [])].filter(id => window.LXPartition?.allows(id) ?? true) }, role === "primary" ? controller : null);
             return true;
           }
           return fn.apply(this, args); // a client's edits run here; the show change is sent on
@@ -317,7 +329,8 @@
   }
 
   // Edits from a client: levels, colours… and the next cue.
-  function applyStates(states) {
+  const applyStates = (states) => window.LXStage.run(() => applyStatesNow(states));
+  function applyStatesNow(states) {
     const s = S();
     for (const [id, part] of states || []) {
       const st = window.ensureFixtureState?.(id) || s.fixtureStates.get(id);

@@ -14,6 +14,12 @@
  *   Parameter one or more lights' pan, tilt, zoom, colour… set straight from
  *             the fader, like moving it on the Control Deck (records into cues).
  *   DMX       one DMX channel (universe/address) to at least the fader's level.
+ *   Palette   a palette or preset, faded in over the show: its levels follow
+ *             the fader (brighter wins), its colour, position… cross to it.
+ *   Cue list  a cue list other than the main one: up starts it, the fader is
+ *             its master, down to 0 releases it (js/cue-lists.js).
+ *   Limit     the most a group can be: at 60% nothing takes those lights
+ *             past 60% of their level (an Eos inhibitive submaster).
  *   "Fill with fixtures" puts lights 1, 2, 3… on a page, a fader each.
  *
  * Every fader has a Flash button underneath: full while you hold it.
@@ -79,24 +85,40 @@
 
   // The highest group fader (or flash) on each light, 0-1. Rebuilt when a
   // fader moves rather than every DMX frame.
-  let levels = new Map(), dmx = new Map();
+  let levels = new Map(), dmx = new Map(), limits = new Map(), looks = [];
   function rebuild() {
-    const next = new Map(), raw = new Map();
+    const next = new Map(), raw = new Map(), most = new Map(), up = [];
     const f = data();
     f.pages.forEach((faders, p) => faders.forEach((fd, i) => {
       const level = flashing.has(`${p}:${i}`) ? 1 : Math.max(0, Math.min(100, Number(fd.level) || 0)) / 100;
+      if (fd.type === "limit") { for (const light of membersOf(groupNamed(fd.name))) most.set(light.id, Math.min(most.get(light.id) ?? 1, level)); return; }
       if (!level) return;
+      if (fd.type === "palette") { const palette = window.Palettes?.find?.(fd.name); if (palette) up.push({ palette, level }); return; }
       if (fd.type === "dmx") { const key = `${fd.universe}:${fd.address}`; raw.set(key, Math.max(raw.get(key) || 0, Math.round(level * 255))); return; }
       const lights = fd.type === "group" ? membersOf(groupNamed(fd.name)) : fd.type === "fixture" ? [fixtureNumbered(fd.number)].filter(Boolean) : [];
       for (const light of lights) next.set(light.id, Math.max(next.get(light.id) || 0, level));
     }));
-    levels = next; dmx = raw;
+    levels = next; dmx = raw; limits = most; looks = up;
+  }
+  const limitFor = id => (S().emergency ? 1 : limits.get(id) ?? 1);
+  // Palette faders, as a layer over the show (js/output-layers.js).
+  function lookLayer(edit, now, mix) {
+    for (const { palette, level } of looks) for (const id of palette.fixtures || []) {
+      const values = window.Palettes.valuesFor(palette, id), state = values && now(id) && edit(id);
+      if (!state) continue;
+      const dark = !(Number(state.intensity) > 0);
+      for (const [key, value] of Object.entries(values)) {
+        if (key === "intensity") state.intensity = Math.max(Number(state.intensity) || 0, value * level);
+        else state[key] = mix(state[key], value, dark ? 1 : level);
+      }
+    }
   }
   const levelFor = id => levels.get(id) || 0;
   const dmxLevels = () => dmx;
 
   // A parameter fader writes the lights' own state, like the Control Deck.
-  function applyParam(fd, percent) {
+  const applyParam = (fd, percent) => window.LXStage.run(() => applyParamNow(fd, percent));
+  function applyParamNow(fd, percent) {
     const range = PARAM_RANGE[fd.attr] || 255;
     const value = Math.round(Math.max(0, Math.min(100, percent)) / 100 * range);
     for (const n of fd.fixtures || []) {
@@ -114,6 +136,14 @@
   // Effects and chases run while their fader is up (or flashed).
   function sync(p, i) {
     const fd = slot(p, i), key = `${p}:${i}`;
+    if (fd.type === "list") {
+      const list = window.LXCueLists?.byNumber(fd.number);
+      if (!list) return;
+      const level = flashing.has(key) ? 100 : Number(fd.level) || 0, on = window.LXCueLists.active(list) >= 0;
+      if (level > 0) { list.level = level; if (!on) window.listTransport(fd.number, "go"); }
+      else if (on) window.listTransport(fd.number, "release");
+      return;
+    }
     const want = (flashing.has(key) || Number(fd.level) > ON) && (fd.type === "effect" || fd.type === "chase");
     const now = running.get(key);
     if (want && !now) {
@@ -148,6 +178,9 @@
     if (fd.type === "effect") return `FX ${fd.name}`;
     if (fd.type === "chase") return `Chase ${fd.name}`;
     if (fd.type === "grand") return "Grand master";
+    if (fd.type === "palette") return fd.name;
+    if (fd.type === "limit") return `Limit ${fd.name}`;
+    if (fd.type === "list") return `List ${fd.number} ${window.LXCueLists?.byNumber(fd.number)?.name || ""}`;
     return "";
   }
 
@@ -159,13 +192,13 @@
     host.innerHTML = f.pages[page].map((fd, i) => {
       const lvl = fd.type === "grand" ? Number(f.grand) : Number(fd.level) || 0;
       const empty = !fd.type;
-      const missing = (fd.type === "fixture" && !fixtureNumbered(fd.number)) || (fd.type === "param" && !(fd.fixtures || []).some(fixtureNumbered)) || (fd.type === "group" && !groupNamed(fd.name)) || (fd.type === "effect" && !S().savedEffects?.[fd.name]) || (fd.type === "chase" && !(S().chases || []).some(c => c?.name === fd.name));
+      const missing = (fd.type === "fixture" && !fixtureNumbered(fd.number)) || (fd.type === "param" && !(fd.fixtures || []).some(fixtureNumbered)) || ((fd.type === "group" || fd.type === "limit") && !groupNamed(fd.name)) || (fd.type === "palette" && !window.Palettes?.find?.(fd.name)) || (fd.type === "list" && !window.LXCueLists?.byNumber(fd.number)) || (fd.type === "effect" && !S().savedEffects?.[fd.name]) || (fd.type === "chase" && !(S().chases || []).some(c => c?.name === fd.name));
       return `<div class="fd${empty ? " empty" : ""}${missing ? " missing" : ""} fd-${fd.type || "none"}" data-i="${i}">
         <div class="fd-num">${page * PER_PAGE + i + 1}</div>
         <div class="fd-val">${empty ? "" : `${Math.round(lvl)}%`}</div>
         <div class="fd-track" data-track="${i}">${empty ? `<span class="fd-add">＋<small>Assign</small></span>` : `<div class="fd-fill" style="height:${lvl}%"></div><div class="fd-knob" style="bottom:calc((100% - 28px) * ${lvl / 100})"></div>`}</div>
         <button type="button" class="fd-name" data-assign="${i}" title="${esc(missing ? "Not in this show any more — tap to change" : "Tap to change")}">${esc(labelOf(fd) || "—")}</button>
-        <button type="button" class="fd-flash" data-flash="${i}"${empty ? " disabled" : ""}>${fd.type === "grand" ? "Black" : "Flash"}</button>
+        <button type="button" class="fd-flash" data-flash="${i}"${empty || fd.type === "limit" ? " disabled" : ""}>${fd.type === "grand" ? "Black" : "Flash"}</button>
       </div>`;
     }).join("");
   }
@@ -211,14 +244,18 @@
     const options = [["", "— Nothing (clear) —"], ["grand:", "Grand master"], ["param:", "A parameter of some lights (pan, tilt, zoom, colour…)…"], ["dmx:", "A DMX channel…"],
       ...fixtures.map(f => [`fixture:${f.fixtureNumber}`, `Fixture ${f.fixtureNumber}: ${f.name}`]),
       ...(s.groups || []).filter(g => g?.name).map(g => [`group:${g.name}`, `Group: ${g.name}`]),
+      ...(s.groups || []).filter(g => g?.name).map(g => [`limit:${g.name}`, `Limit (the most it can be): ${g.name}`]),
+      ...(s.palettes || []).filter(p => p?.name).map(p => [`palette:${p.name}`, `${p.category === "Preset" ? "Preset" : "Palette"}: ${p.name}`]),
+      ...(s.cueLists || []).map(l => [`list:${l.number}`, `Cue list ${l.number}: ${l.name}`]),
       ...Object.keys(s.savedEffects || {}).map(n => [`effect:${n}`, `Effect: ${n}`]),
       ...(s.chases || []).filter(c => c?.name).map(c => [`chase:${c.name}`, `Chase: ${c.name}`])];
-    const now = fd.type === "fixture" ? `fixture:${fd.number}` : fd.type === "param" ? "param:" : fd.type === "dmx" ? "dmx:" : fd.type ? `${fd.type}:${fd.name || ""}` : "";
+    const now = ["fixture", "list"].includes(fd.type) ? `${fd.type}:${fd.number}` : fd.type === "param" ? "param:" : fd.type === "dmx" ? "dmx:" : fd.type ? `${fd.type}:${fd.name || ""}` : "";
     const r = await window.LXAsk?.(`Fader ${page * PER_PAGE + i + 1}`, [{ key: "what", label: "Controls", type: "select", value: now, options }], { ok: "Set", message: options.length <= 2 ? "Make groups, effects or chases first and they'll be listed here." : "" });
     if (!r) return;
     const [type, ...rest] = String(r.what || "").split(":");
     let next = { type, name: rest.join(":"), level: 0 };
-    if (type === "fixture") next = { type, number: Number(rest[0]), level: 0 };
+    if (type === "fixture" || type === "list") next = { type, number: Number(rest[0]), level: 0 };
+    if (type === "limit") next.level = 100; // no limit until it's brought down
     if (type === "param") {
       const which = await window.LXAsk?.(`Fader ${page * PER_PAGE + i + 1}: which lights`, [{ key: "lights", label: "Fixture numbers (e.g. 5, or 1 thru 4, or 1,3,5)", value: fd.type === "param" ? (fd.label || fd.fixtures.join(",")) : "" }], { ok: "Next" });
       const numbers = parseNumbers(which?.lights);
@@ -332,6 +369,9 @@
       .fd-fillbtn{margin-left:auto}
       .fd-param .fd-fill{background:linear-gradient(180deg,#5ca8ff,rgba(92,168,255,.25))}
       .fd-dmx .fd-fill{background:linear-gradient(180deg,#c6d0ce,rgba(198,208,206,.2))}
+      .fd-palette .fd-fill{background:linear-gradient(180deg,#ff7ad9,rgba(255,122,217,.25))}
+      .fd-list .fd-fill{background:linear-gradient(180deg,#ffb454,rgba(255,180,84,.25))}
+      .fd-limit .fd-fill{background:linear-gradient(180deg,#ff6b6b,rgba(255,107,107,.2))}
       .fd-effect .fd-fill,.fd-chase .fd-fill{background:linear-gradient(180deg,#9b7bff,rgba(155,123,255,.25))}
     `;
     document.head.appendChild(st);
@@ -347,7 +387,7 @@
     const pageEl = document.createElement("div");
     pageEl.className = "page";
     pageEl.id = "page-faders";
-    pageEl.innerHTML = `<section class="panel" style="height:100%"><div class="panel-header"><div><span class="eyebrow">PLAYBACK</span> Faders</div><span class="panel-meta">GROUPS · EFFECTS · CHASES</span></div><div class="panel-body"><div class="fd-pages" id="fadersPages"></div><div class="fd-bank" id="fadersBank"></div></div></section>`;
+    pageEl.innerHTML = `<section class="panel" style="height:100%"><div class="panel-header"><div><span class="eyebrow">PLAYBACK</span> Faders</div><span class="panel-meta">GROUPS · PALETTES · CUE LISTS · EFFECTS</span></div><div class="panel-body"><div class="fd-pages" id="fadersPages"></div><div class="fd-bank" id="fadersBank"></div></div></section>`;
     main.appendChild(pageEl);
     const nav = document.createElement("button");
     nav.className = "nav-link";
@@ -380,8 +420,10 @@
   });
 
   window.LXFaders = {
-    levelFor, dmxLevels, grand, render, refresh: output, data, parseNumbers,
+    levelFor, dmxLevels, limitFor, lookLayer, grand, render, refresh: output, data, parseNumbers,
     page: () => page,
+    setPage: p => { page = Math.max(0, Math.min(PAGES - 1, Number(p) || 0)); render(); },
+    typeOf: n => slot(Math.floor((n - 1) / PER_PAGE), (n - 1) % PER_PAGE)?.type || "",
     set: (i, v) => setLevel(i, v, true),
     // For MIDI and the like: fader n (1-40, across the pages) to a level or
     // flashed; the screen follows.

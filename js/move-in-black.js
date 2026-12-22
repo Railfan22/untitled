@@ -127,7 +127,7 @@
     const key = `${s.currentCue}>${nextCue()}`;
     if (key === done && frameId == null) return;
     if (key !== done && done) { stop(); readyAt = Math.min(readyAt, performance.now() + 300); done = ""; }
-    if (performance.now() >= readyAt && frameId == null && key !== done) run();
+    if (performance.now() >= readyAt && frameId == null && key !== done) window.LXStage.run(run);
   }, 120);
 
   window.LXPrefs?.on?.((key, value) => { if (key === "mib") { stop(); preset = null; done = ""; } });

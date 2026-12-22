@@ -28,7 +28,7 @@
   window.LXClock = Object.freeze({
     frame(callback) {
       const id = nextId++;
-      pending.set(id, callback);
+      pending.set(id, window.LXStage ? window.LXStage.bind(callback) : callback);
       if (!timer) timer = setInterval(tick, TICK_MS);
       return id;
     },

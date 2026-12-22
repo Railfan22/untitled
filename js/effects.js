@@ -225,7 +225,8 @@ function fxRestore(effect, ids) {
 // Stop every effect (Stop All, Clear Programmer, a cue without an effect…).
 // restore: put the lights back (a stop you asked for). A GO or Clear
 // Programmer stops them silently and sets the lights itself.
-function stopEffect(silent = false, restore = !silent) {
+function stopEffect(silent = false, restore = !silent) { return LXStage.run(() => stopEffectNow(silent, restore)); }
+function stopEffectNow(silent, restore) {
   if (State.effectFrame !== null) { LXClock.cancel(State.effectFrame); State.effectFrame = null; }
   const had = State.effects.filter(e => typeof e.render === "function");
   State.effects = [];
@@ -234,7 +235,8 @@ function stopEffect(silent = false, restore = !silent) {
   if (!silent && had.length) fxLog(`■ ${had.length === 1 ? `Effect stopped: ${had[0].name || had[0].type}` : `${had.length} effects stopped`}`, "ok");
 }
 // Stop one running effect (by its id or name).
-function stopEffectById(idOrName, silent = false) {
+function stopEffectById(idOrName, silent = false) { return LXStage.run(() => stopEffectByIdNow(idOrName, silent)); }
+function stopEffectByIdNow(idOrName, silent) {
   const e = State.effects.find(x => x.id === idOrName || x.name === idOrName);
   if (!e) return false;
   State.effects = State.effects.filter(x => x !== e);
@@ -253,6 +255,7 @@ function stopEffectsOn(ids, silent = true) {
 }
 
 function fxStart(type, options = {}, renderFrame, filter) {
+  if (LXStage.inEditor()) { fxLog("Effects run on the stage — add one to this cue in the Cue Inspector instead", "warn"); return false; }
   const targetInfo = fxCaptureEffectTargets(options);
   const fixtures = fxGetFixtures({ ...targetInfo, ordered: options.ordered }).filter(filter || (() => true));
   if (!fixtures.length) { fxLog("No fixtures selected for this effect", "warn"); return false; }

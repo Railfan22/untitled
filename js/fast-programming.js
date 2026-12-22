@@ -16,7 +16,6 @@
  *   patch 1 thru 8 at 2/1        re-address lights one after another from universe 2, address 1
  *   effect snowfall [speed 2]    run an effect type by name on the selected lights (or all)
  *
- * And: updating a palette also updates the cues that use it (retargetPalette).
  * Preferences → Programming → Faster programming has the choices.
  *
  * The Command Line's suggestions list them (js/autocomplete.js).
@@ -100,7 +99,7 @@
 
   // What's been changed by hand on these lights: what differs from the live cue.
   function changedValues(ids, part) {
-    const live = S().currentCue >= 0 ? (window.LXTracking?.look(S().currentCue) || null) : null;
+    const live = window.LXBlindEdit?.savedLook() || (S().currentCue >= 0 ? (window.LXTracking?.look(S().currentCue) || null) : null);
     const map = new Map();
     for (const id of ids) {
       const now = stateOf(id);
@@ -248,44 +247,6 @@
     return say(`Highlight off — ${n} light${n === 1 ? "" : "s"} back as they were (position changes kept)`);
   }
 
-  // --- palettes that update their cues -------------------------------------------------
-
-  // A palette was updated from `before` to its new values: every cue holding the old values
-  // on the palette's lights gets the new ones (only the values the palette has).
-  function retargetPalette(palette, before, lights = palette?.fixtures) {
-    if (!palette || !before || pref("paletteUpdatesCues", true) === false) return 0;
-    const after = palette.values || {};
-    // A palette from before the white LED was mixed in (mixW): its cues have
-    // none either, and get it with the new colour.
-    const addMix = "mixW" in after && !("mixW" in before);
-    const keys = Object.keys(before).filter(k => k in after && JSON.stringify(before[k]) !== JSON.stringify(after[k]));
-    if (!keys.length) return 0;
-    const ids = new Set((lights || []).map(String));
-    const near = (a, b) => (typeof a === "number" && typeof b === "number" ? Math.abs(a - b) < 0.6 : JSON.stringify(a) === JSON.stringify(b));
-    let cues = 0;
-    for (const cue of S().cues || []) {
-      if (!cue) continue;
-      let touched = false;
-      for (const entry of cue.fixtureStates || []) {
-        if (!Array.isArray(entry) || !entry[1] || (ids.size && !ids.has(String(entry[0])))) continue;
-        const st = entry[1];
-        const has = keys.filter(k => k in st);
-        // It's the palette's look if every palette value it holds is the old one.
-        if (!has.length || !Object.keys(before).filter(k => k in st).every(k => near(st[k], before[k]))) continue;
-        for (const k of has) st[k] = clone(after[k]);
-        if (addMix && has.some(k => k === "hue" || k === "sat" || k === "light" || k === "w")) st.mixW = after.mixW;
-        touched = true;
-      }
-      if (touched) cues++;
-    }
-    if (cues) {
-      window.rememberLooks?.();
-      window.renderCues?.();
-      say(`Palette “${palette.name}” updated — and in ${cues} cue${cues === 1 ? "" : "s"} that use it`);
-    }
-    return cues;
-  }
-
   // --- patching ----------------------------------------------------------------------
 
   function patchAt(listText, uni, addr) {
@@ -357,5 +318,5 @@
   // (js/command-line.js, in front of everything, asks handle() first too.)
   if (document.readyState === "complete") install(); else window.addEventListener("load", install, { once: true });
 
-  window.LXFastProgramming = Object.freeze({ handle, recallFrom, applyTo, copyLight, fan, highlightOn, highlightOff, step, retargetPalette, patchAt, get highlighting() { return Boolean(highlight); } });
+  window.LXFastProgramming = Object.freeze({ handle, recallFrom, applyTo, copyLight, fan, highlightOn, highlightOff, step, changedValues, patchAt, get highlighting() { return Boolean(highlight); } });
 })();
