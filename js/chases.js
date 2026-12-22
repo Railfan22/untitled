@@ -117,7 +117,8 @@
     });
   }
 
-  function stopChase(message = true) {
+  const stopChase = (message = true) => window.LXStage.run(() => stopChaseNow(message));
+  function stopChaseNow(message) {
     runToken++;
     const s = S();
     if (!s) return;
@@ -198,7 +199,7 @@
 
   function schedule(token, chase, fn) {
     const s = S();
-    s.chaseTimer = setTimeout(() => { if (token === runToken && s.currentChase >= 0) fn(); }, Math.max(40, stepMs(chase)));
+    s.chaseTimer = setTimeout(() => { if (token === runToken && s.currentChase >= 0) window.LXStage.run(fn); }, Math.max(40, stepMs(chase)));
   }
 
   function runSequence(token, chase, step) {
@@ -270,6 +271,7 @@
   }
 
   function startChase(index) {
+    if (window.LXStage.inEditor()) { log("Chases run on the stage — close the cue you're editing blind first", "warn"); return false; }
     const s = S();
     index = Number(index);
     const chase = s?.chases?.[index];

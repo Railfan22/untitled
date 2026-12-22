@@ -84,6 +84,8 @@
       if (cue.effect) { const e = cleanEffect(cue.effect); if (apply) cue.effect = e?.fixtureIds?.length ? e : null; }
       if (Array.isArray(cue.effects)) { const list = cue.effects.map(cleanEffect); if (apply) cue.effects = list.filter(e => e?.fixtureIds?.length); }
     });
+    (s.cueLists || []).forEach(l => l.cues.forEach(c => { const states = cleanStates(c.fixtureStates); if (apply) c.fixtureStates = states; }));
+    if (apply && Array.isArray(s.parked)) s.parked = s.parked.filter(p => p.address || known(p.id));
     Object.entries(s.savedEffects || {}).forEach(([name, e]) => { const c = cleanEffect(e); if (apply) s.savedEffects[name] = c; });
     (s.palettes || []).forEach(p => {
       if (Array.isArray(p?.fixtures)) { const keep = p.fixtures.filter(known); n.palettes += p.fixtures.length - keep.length; if (apply) p.fixtures = keep; }

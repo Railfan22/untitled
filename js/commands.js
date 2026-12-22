@@ -684,19 +684,6 @@ LXCommands.setCore(coreParseCommand);
 State.palettes = Array.isArray(State.palettes) ? State.palettes : [];
 window.Palettes = window.Palettes || State.palettes;
 
-function paletteSnapshot() {
-  const source = State.current || {};
-  return {
-    intensity: Number.isFinite(Number(source.intensity)) ? Number(source.intensity) : 100,
-    hue: Number.isFinite(Number(source.hue)) ? Number(source.hue) : 0,
-    sat: Number.isFinite(Number(source.sat)) ? Number(source.sat) : 0,
-    strobe: Number.isFinite(Number(source.strobe)) ? Number(source.strobe) : 0,
-    master: Number.isFinite(Number(source.master)) ? Number(source.master) : 100,
-    pan: Number.isFinite(Number(source.pan)) ? Number(source.pan) : 128,
-    tilt: Number.isFinite(Number(source.tilt)) ? Number(source.tilt) : 128
-  };
-}
-
 function refreshPalettes() {
   State.palettes = Array.isArray(State.palettes) ? State.palettes : [];
   // Don't reassign window.Palettes here: js/palette.js owns it (record/apply/…)
@@ -710,45 +697,24 @@ function findPalette(name) {
   return State.palettes.find(p => String(p.name || '').trim().toLowerCase() === wanted) || null;
 }
 
-function recordPalette(name) {
+// Recording, updating and applying by name are the palette library's
+// (js/palette.js), so a typed command and a click do the same thing.
+function recordPalette(name, category = 'General') {
   const cleanName = String(name || '').trim();
-  if (!cleanName) return log('Palette name cannot be empty','warn');
-  const selected = [...(State.selected || [])];
-  if (!selected.length) return log('Select at least one fixture before recording a palette','warn');
-
-  const existing = findPalette(cleanName);
-  const palette = {
-    id: existing?.id || `palette-${Date.now()}-${Math.random().toString(36).slice(2,8)}`,
-    name: cleanName,
-    type: 'programmer',
-    values: paletteSnapshot(),
-    fixtures: selected,
-    updatedAt: Date.now()
-  };
-
-  const before = existing ? { ...(existing.values || {}) } : null;
-  const lights = existing ? [...new Set([...(existing.fixtures || []), ...selected])] : selected;
-  if (existing) Object.assign(existing, palette);
-  // The cues that use it change with it (Preferences → Faster programming).
-  if (existing) window.LXFastProgramming?.retargetPalette(existing, before, lights);
-  else State.palettes.push(palette);
+  const result = findPalette(cleanName) ? window.Palettes.update(cleanName) : window.Palettes.record(cleanName, category);
+  if (!result.ok) return log(result.message,'warn');
   refreshPalettes();
-  return log(`${existing ? 'Updated' : 'Recorded'} palette "${cleanName}"`,'ok');
+  return log(`${result.updated ? 'Updated' : 'Recorded'} palette "${cleanName}"`,'ok');
 }
 
 function applyPalette(name) {
   const palette = findPalette(name);
   if (!palette) return log(`Palette "${name}" not found`,'warn');
-  const values = palette.values || {};
-  const selected = State.selected || new Set();
-  if (!selected.size && Array.isArray(palette.fixtures) && palette.fixtures.length) {
-    State.selected = new Set(palette.fixtures);
-  }
-  fadeFixtures(State.selected, values);
-  setIntensityUI(State.current.intensity ?? 100);
-  renderFixtures?.();
+  if (!State.selected?.size && palette.fixtures?.length) State.selected = new Set(palette.fixtures);
+  const result = window.Palettes.apply(palette.name);
+  if (!result.ok) return log(result.message,'warn');
   updateControlsForSelection();
-  return log(`Applied palette "${palette.name}"`,'ok');
+  return true;
 }
 
 function deletePalette(name) {
@@ -774,6 +740,7 @@ commandDefs.push(
     const c = String(rawCommand || '').trim();
     let m;
 
+    if ((m = c.match(/^record\s+(intensity|colou?r|position|beam|shape)\s+palette\s+(.+)$/i))) return recordPalette(m[2], m[1].replace(/^color$/i, 'colour'));
     if ((m = c.match(/^record\s+palette\s+(.+)$/i))) return recordPalette(m[1]);
     if ((m = c.match(/^update\s+palette\s+(.+)$/i))) return recordPalette(m[1]);
     if ((m = c.match(/^palette\s+(.+)$/i))) return applyPalette(m[1]);

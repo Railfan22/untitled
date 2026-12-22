@@ -185,7 +185,9 @@
     return [...list.querySelectorAll(".cue-item")].indexOf(active);
   }
 
-  function snapshotShow() {
+  // (The stage's levels, not those of a cue being edited blind.)
+  const snapshotShow = () => (window.LXStage ? window.LXStage.run(snapshotShowNow) : snapshotShowNow());
+  function snapshotShowNow() {
     const state = window.State || {};
     const fixtures = Array.isArray(state.fixtures) ? state.fixtures : [];
     const effects = cloneValue(state.savedEffects || {});
@@ -211,6 +213,11 @@
       tempo: state.tempo ? cloneValue(state.tempo) : null,
       song: state.song ? cloneValue(state.song) : null,
       targets: cloneValue(state.targets || []),
+      cueLists: cloneValue(state.cueLists || []),
+      macros: cloneValue(state.macros || []),
+      snapshots: cloneValue(state.snapshots || []),
+      sheets: cloneValue(state.sheets || []),
+      parked: cloneValue(state.parked || []),
       // The FLX file this show came from (js/zos-import.js): Save as FLX writes into it.
       zos: state.zos && state.zos.data ? { ...state.zos } : null,
       fixtureStates: state.fixtureStates instanceof Map ? [...state.fixtureStates.entries()].map(([id, value]) => [id, cloneValue(value)]) : [],
@@ -331,6 +338,9 @@
 
   function restoreShow(show) {
     if (!show || typeof show !== "object" || (show.format && show.format !== "lx-console-show")) throw new Error("Not a valid LX Console show file");
+    window.LXBlindEdit?.close(true);
+    window.LXMacros?.stopAll(true);
+    window.LXCueLists?.releaseAll(0, true);
     keepOldWheelWhite(show);
     // Opening any other show means Save no longer goes to an FLX file.
     if (!show.fromZerOS) window.LXZos?.detach?.();
@@ -350,6 +360,9 @@
     // The Song Timeline's track: its name, length and waveform (the audio stays on each Mac).
     state.song = show.song && typeof show.song === "object" && Number(show.song.duration) > 0 ? show.song : null;
     state.targets = Array.isArray(show.targets) ? show.targets : [];
+    for (const key of ["cueLists", "macros", "snapshots", "sheets", "parked"]) state[key] = Array.isArray(show[key]) ? show[key] : [];
+    state.captured = new Set();
+    state.paletteRefs = null;
     state.zos = show.zos && typeof show.zos === "object" && typeof show.zos.data === "string" ? show.zos : null;
     state.current = show.current && typeof show.current === "object" ? cloneValue(show.current) : {};
     state.selectedFixtureId = show.selectedFixtureId ?? null;
@@ -427,7 +440,7 @@ try { window.initFixtureStates?.(); } catch (_) {}
   const showName = file => String(file || "").split(/[\\/]/).pop().replace(/\.json$/i, "");
   // What was last saved or opened, to tell whether there are unsaved changes.
   let savedKey = "";
-  const showKey = () => { const x = snapshotShow(); return JSON.stringify([x.fixtures, x.groups, x.cues, x.chases, x.savedEffects, x.palettes, x.targets]); };
+  const showKey = () => { const x = snapshotShow(); return JSON.stringify([x.fixtures, x.groups, x.cues, x.chases, x.savedEffects, x.palettes, x.targets, x.cueLists, x.macros, x.snapshots, x.sheets, x.parked]); };
   function markSaved() { try { savedKey = showKey(); } catch (_) { savedKey = ""; } }
   function isDirty() {
     const st = window.State || {};

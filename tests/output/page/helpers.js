@@ -29,6 +29,7 @@ window.T = (() => {
 
   // An empty console with these lights, numbered from 1, all dark.
   function patch(...lights) {
+    window.LXBlindEdit?.close(true);
     window.finishFade?.();
     window.stopEffect?.(true);
     window.stopChase?.(false);
@@ -37,6 +38,8 @@ window.T = (() => {
     State.cues = []; State.currentCue = -1; State.nextCue = null;
     State.chases = []; State.groups = []; State.palettes = []; State.targets = []; State.savedEffects = {};
     State.faders = null;
+    window.LXMacros?.stopAll(true); window.LXCueLists?.lists().slice().forEach(l => window.LXCueLists.removeList(l));
+    State.cueLists = []; State.macros = []; State.snapshots = []; State.sheets = []; State.parked = []; State.captured = new Set(); State.paletteRefs = null; State.emergency = false;
     State.blackout = false;
     State.current = { intensity: 100, hue: 0, sat: 0, light: 100, strobe: 0, master: 100, pan: 128, tilt: 128 };
     State.fixtures = lights.map((light, i) => {

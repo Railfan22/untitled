@@ -5,8 +5,11 @@
   const FIELD_GROUPS = {
     Colour: ["hue", "sat", "light", "mixW", "w", "amber", "lime", "uv"],
     Intensity: ["intensity", "master"],
-    Position: ["pan", "tilt"],
-    Beam: ["zoom", "focus", "gobo", "gobo2", "prism", "frost", "iris", "rot", "effect", "speed", "strobe"],
+    Position: ["pan", "tilt", "panf", "tiltf"],
+    Beam: ["zoom", "focus", "gobo", "gobo2", "prism", "frost", "iris", "rot", "effect", "speed", "strobe", "gobor", "gobo2r", "prismr"],
+    Shape: [1, 2, 3, 4].flatMap(n => [`shutter${n}Insert`, `shutter${n}Rotate`, `shutter${n}AngleA`, `shutter${n}AngleB`]),
+    // A preset holds everything about each of its lights (every number they have).
+    Preset: null,
     General: ["intensity", "hue", "sat", "light", "strobe", "master", "pan", "tilt", "zoom", "focus", "gobo", "gobo2", "prism", "frost", "iris", "rot", "effect", "speed", "mixW", "w", "amber", "lime", "uv"]
   };
   const FIELDS = FIELD_GROUPS.General;
@@ -44,94 +47,157 @@
     return { hue: Math.round(hue), sat: 100, light: Math.round((1 - d / max / 2) * 100) };
   }
 
-  function snapshot(category = "General") {
-    state();
-    const values = {};
-    const fields = FIELD_GROUPS[categoryKey(category)] || FIELDS;
-    // What the selected light is doing; State.current can still hold the last
-    // light that was used.
-    const light = selectedFixtures()[0];
-    const own = { ...State.current, ...(light ? State.fixtureStates?.get(light.id) : {}) };
-    const map = (light && window.getFixtureDefinition?.(light) || {}).map || {};
+  // One light's values for a palette of this kind.
+  function snapshotOf(id, category) {
+    const state = { ...State.current, ...(id != null ? State.fixtureStates?.get(id) : {}) };
+    const fields = categoryKey(category) === "Preset" ? Object.keys(state).filter(k => !k.startsWith("_") && k !== "master") : FIELD_GROUPS[categoryKey(category)] || FIELDS;
+    const map = (id != null && window.getFixtureDefinition?.((State.fixtures || []).find(f => f.id === id)) || {}).map || {};
     // A CMY light's colour is saved as a hue, so RGB lights can use it too.
-    if (fields.includes("hue") && typeof map.cyan === "number" && typeof map.r !== "number") Object.assign(own, hueOfCMY(own));
+    if (fields.includes("hue") && typeof map.cyan === "number" && typeof map.r !== "number") Object.assign(state, hueOfCMY(state));
+    const values = {};
     fields.forEach(field => {
-      const value = Number(own[field]);
-      if (own[field] != null && Number.isFinite(value)) values[field] = value;
+      const value = Number(state[field]);
+      if (state[field] != null && typeof state[field] !== "boolean" && Number.isFinite(value)) values[field] = value;
     });
     return values;
   }
+  // Every selected light's own values: a position palette is a different pan
+  // and tilt for each light, all looking at the same spot.
+  function snapshotSelected(category) {
+    window.finishFade?.();
+    return new Map(selectedFixtures().map(f => [f.id, snapshotOf(f.id, category)]));
+  }
+  const sameValues = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const allSame = map => { const [first, ...rest] = [...map.values()]; return rest.every(v => sameValues(v, first)); };
 
   function record(name, category) {
     state();
     const paletteName = clean(name);
     const paletteCategory = categoryKey(category);
     if (!paletteName) return { ok: false, message: "Palette name cannot be empty." };
+    if (/^\d+$/.test(paletteName)) return { ok: false, message: "Give it a name with a letter in it — numbers are the palettes' places in the list." };
     if (!selectedFixtures().length) return { ok: false, message: "Select at least one fixture before recording a palette." };
     if (find(paletteName)) return { ok: false, message: `Palette \"${paletteName}\" already exists.` };
 
+    const each = snapshotSelected(paletteCategory);
     const palette = {
-      id: `palette-${Date.now()}`,
+      id: `palette-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       name: paletteName,
       category: paletteCategory,
-      values: snapshot(paletteCategory),
-      fixtures: [...State.selected],
+      // Lights that weren't selected use the first light's values.
+      values: paletteCategory === "Preset" ? {} : { ...each.values().next().value },
+      fixtures: [...each.keys()],
       createdAt: new Date().toISOString()
     };
+    if (paletteCategory === "Preset") {
+      palette.perFixture = Object.fromEntries(each);
+      const refs = window.LXPaletteLinks?.refsFor([...each]);
+      if (refs) palette.refs = refs;
+      const effects = effectsOn(each);
+      if (effects.length) palette.effects = effects;
+    } else if (!allSame(each)) palette.perFixture = Object.fromEntries(each);
     State.palettes.push(palette);
+    window.LXPaletteLinks?.stamp(palette, palette.fixtures);
     render();
     return { ok: true, palette };
+  }
+
+  // The effects running on a preset's lights go in it too.
+  function effectsOn(each) {
+    if (window.LXStage?.inEditor()) return [];
+    return (State.effects || []).filter(e => e?.ids instanceof Set && [...e.ids].some(id => each.has(id))).map(e => ({
+      type: e.type, name: e.name || "", speed: e.speed, fixtureMode: "custom", fixtureIds: [...e.ids].filter(id => each.has(id)),
+      ...(Number(e.beats) > 0 ? { beats: Number(e.beats) } : {})
+    }));
   }
 
   function apply(name) {
     state();
     const palette = find(name);
     if (!palette) return { ok: false, message: `Palette \"${clean(name)}\" not found.` };
-    if (!selectedFixtures().length) return { ok: false, message: "Select at least one fixture before applying a palette." };
+    const preset = palette.category === "Preset";
+    let lights = selectedFixtures();
+    // A preset knows its lights: with nothing selected, all of them.
+    if (preset) lights = (State.fixtures || []).filter(f => palette.perFixture?.[f.id] && (!lights.length || State.selected.has(f.id)));
+    if (!lights.length) return { ok: false, message: preset ? `None of the selected lights are in preset \"${palette.name}\".` : "Select at least one fixture before applying a palette." };
 
+    window.finishFade?.();
     const values = { ...palette.values };
     // A palette that sets every LED itself, from before mixW (js/dmx.js).
     if ("cyan" in values && !("mixW" in values)) values.mixW = 0;
-    Object.assign(State.current, values);
-    if (window.withCMY) Object.assign(State.current, window.withCMY(null, State.current, values));
-    selectedFixtures().forEach(fixture => {
-      let current = typeof window.ensureFixtureState === "function" ? window.ensureFixtureState(fixture.id) : null;
-      if (!current) {
-        current = State.fixtureStates?.get(fixture.id) || {};
-        State.fixtureStates?.set(fixture.id, current);
-      }
-      // Some palettes (e.g. Auto Create's positions) hold values per fixture:
-      // each moving head's own pan/tilt for the same spot on stage.
-      const own = palette.perFixture?.[fixture.id] || {};
-      Object.assign(current, values, own);
-      // A hue/sat palette on a CMY-only fixture (e.g. Robe): mix it in CMY.
-      if (!("cyan" in values) && !("cyan" in own) && typeof window.withCMY === "function") Object.assign(current, window.withCMY(fixture.id, current, { ...values, ...own }));
+    if (!preset) {
+      Object.assign(State.current, values);
+      if (window.withCMY) Object.assign(State.current, window.withCMY(null, State.current, values));
+    }
+    const before = new Map(), targets = [];
+    lights.forEach(fixture => {
+      const now = (typeof window.ensureFixtureState === "function" ? window.ensureFixtureState(fixture.id) : null) || State.fixtureStates.get(fixture.id) || {};
+      before.set(fixture.id, now);
+      targets.push([fixture.id, { ...now, ...valuesFor(palette, fixture.id) }]);
     });
-
-    if (typeof window.fadeTo === "function") window.fadeTo(values, Number(window.LXPrefs?.get("paletteFadeMs") ?? 300));
-    if (typeof window.updateDMX === "function") window.updateDMX();
+    // The controls show where the lights are going, then the lights fade there.
+    targets.forEach(([id, st]) => State.fixtureStates.set(id, st));
     if (typeof window.renderFixtures === "function") window.renderFixtures();
     if (typeof window.buildControls === "function") window.buildControls();
     if (typeof window.updateColourWheel === "function") window.updateColourWheel();
-    window.log?.(`Applied palette \"${palette.name}\"`, "ok");
+    before.forEach((st, id) => State.fixtureStates.set(id, st));
+    window.fadeTo?.({}, Number(window.LXPrefs?.get("paletteFadeMs") ?? 300), targets);
+    window.LXPaletteLinks?.stamp(palette, lights.map(f => f.id));
+    if (palette.effects?.length) {
+      const ids = new Set(lights.map(f => String(f.id)));
+      palette.effects.forEach(e => { const on = e.fixtureIds.filter(id => ids.has(String(id))); if (on.length) window.startEffect?.(e.type, { ...e, fixtureIds: on }); });
+    }
+    window.log?.(`Applied ${preset ? "preset" : "palette"} \"${palette.name}\"${preset ? ` to ${lights.length} light${lights.length === 1 ? "" : "s"}` : ""}`, "ok");
     return { ok: true, palette };
+  }
+
+  // What a palette gives one light, ready to go into its state. Null: a
+  // preset that doesn't have this light.
+  function valuesFor(palette, id) {
+    const own = palette.perFixture?.[id];
+    if (palette.category === "Preset") return own ? { ...own } : null;
+    const values = { ...palette.values, ...own };
+    if ("cyan" in values && !("mixW" in values)) values.mixW = 0;
+    // From before palettes kept the lightness: a full colour, or white.
+    if ("hue" in values && "sat" in values && !("light" in values)) values.light = values.sat < 5 ? 100 : 50;
+    // A hue/sat palette on a CMY-only fixture (e.g. Robe): mix it in CMY.
+    return !("cyan" in values) && typeof window.withCMY === "function" ? window.withCMY(id, values, values) : values;
   }
 
   function update(name) {
     state();
     const palette = find(name);
     if (!palette) return { ok: false, message: `Palette \"${clean(name)}\" not found.` };
+    if (palette.locked) return { ok: false, message: `Palette \"${palette.name}\" is locked — unlock palette ${State.palettes.indexOf(palette) + 1} first.` };
     if (!selectedFixtures().length) return { ok: false, message: "Select at least one fixture before updating a palette." };
     palette.category = categoryKey(palette.category);
-    const before = { ...(palette.values || {}) };
-    const lights = [...new Set([...(palette.fixtures || []), ...State.selected])];
-    palette.values = snapshot(palette.category);
-    palette.fixtures = [...State.selected];
-    // The cues that use it change with it (Preferences → Faster programming).
-    window.LXFastProgramming?.retargetPalette(palette, before, lights);
+    const old = JSON.parse(JSON.stringify(palette));
+    const each = snapshotSelected(palette.category);
+    const known = palette.fixtures || [];
+    const lights = [...new Set([...known, ...each.keys()])];
+    // One value for every light (most colours): the whole palette changes.
+    // Otherwise just the selected lights' own values do. A position is only
+    // shared when it was made with, and is updated by, the same lights.
+    const shared = palette.category !== "Preset" && !palette.perFixture && allSame(each) && (palette.category !== "Position" || known.every(id => each.has(id)));
+    if (shared) {
+      palette.values = { ...each.values().next().value };
+      palette.fixtures = lights;
+    } else {
+      palette.perFixture ||= Object.fromEntries(known.map(id => [id, { ...palette.values }]));
+      each.forEach((values, id) => { palette.perFixture[id] = values; });
+      palette.fixtures = lights;
+    }
+    if (palette.category === "Preset") {
+      const refs = window.LXPaletteLinks?.refsFor(Object.entries(palette.perFixture));
+      if (refs) palette.refs = refs; else delete palette.refs;
+    }
+    // Everything that uses it changes with it: cues, other cue lists, presets
+    // and the stage (Preferences → Faster programming).
+    window.LXPaletteLinks?.retarget(palette, old);
+    window.LXPaletteLinks?.stamp(palette, [...each.keys()]);
     palette.updatedAt = new Date().toISOString();
     render();
-    return { ok: true, palette };
+    return { ok: true, palette, updated: true };
   }
 
   function remove(name) {
@@ -154,6 +220,9 @@
     if (values.zoom != null) bits.push(`Z${values.zoom}`);
     if (palette.perFixture) bits.push(`${Object.keys(palette.perFixture).length} fixtures`);
     if (palette.auto) bits.push("auto");
+    if (palette.effects?.length) bits.push(`${palette.effects.length} effect${palette.effects.length === 1 ? "" : "s"}`);
+    if (palette.locked) bits.push("locked");
+    if (palette.absolute) bits.push("absolute");
     return bits.join(" · ") || "Programmer state";
   }
 
@@ -214,9 +283,10 @@
         const button = document.createElement("button");
         button.type = "button";
         button.className = "palette-card";
-        const hue = Number(palette.values?.hue ?? 0);
-        const sat = Number(palette.values?.sat ?? 0);
-        const intensity = Number(palette.values?.intensity ?? 100);
+        const shown = palette.category === "Preset" ? Object.values(palette.perFixture || {})[0] || {} : palette.values || {};
+        const hue = Number(shown.hue ?? 0);
+        const sat = Number(shown.sat ?? 0);
+        const intensity = Number(shown.intensity ?? 100);
         const light = Math.max(18, Math.min(82, 28 + intensity * .42));
         button.innerHTML = `<span class="palette-swatch-ui" style="background:hsl(${hue} ${sat}% ${light}%);"></span><span><strong>${State.palettes.indexOf(palette) + 1}. ${clean(palette.name)}</strong><small>${preview(palette)}</small></span>`;
         button.addEventListener("click", () => {
@@ -257,7 +327,7 @@
         <div class="palette-empty-ui" data-palette-empty-ui>No palettes recorded yet.</div>
         <div class="palette-editor-ui" data-palette-editor-ui>
           <div class="section-divider"><span>PALETTE EDITOR</span></div>
-          <div class="palette-editor-grid"><div><label>Name</label><input data-palette-name-ui placeholder="e.g. Deep Blue"></div><div><label>Category</label><select data-palette-category-ui><option>Colour</option><option>Intensity</option><option>Position</option><option>Beam</option><option>General</option></select></div></div>
+          <div class="palette-editor-grid"><div><label>Name</label><input data-palette-name-ui placeholder="e.g. Deep Blue"></div><div><label>Category</label><select data-palette-category-ui><option>Colour</option><option>Intensity</option><option>Position</option><option>Beam</option><option>Shape</option><option>Preset</option><option>General</option></select></div></div>
           <div class="palette-actions-row"><button type="button" class="btn-primary" data-palette-save-ui>Save</button><button type="button" class="btn-secondary" data-palette-close-ui>Cancel</button></div>
         </div>
       </div>`;
@@ -307,7 +377,7 @@
     window.__paletteNumericCommandsInstalled = true;
   }
 
-  window.Palettes = { record, apply, update, delete: remove, list: () => state().palettes, refresh: render, open: openModal };
+  window.Palettes = { record, apply, update, delete: remove, find, valuesFor, snapshotOf, list: () => state().palettes, refresh: render, open: openModal };
 
   function boot() {
     state();

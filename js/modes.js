@@ -164,7 +164,9 @@ window.__blindLiveMode = true;
     if(button){button.classList.toggle("active",active);button.textContent=active?"CLEAR BLACKOUT":"BLACKOUT";button.title=active?"Clear blackout and restore the previous look":"Force all patched fixtures to 0%";}
   }
 
-  function clearSafetyOverride(){
+  const clearSafetyOverride=()=>window.LXStage.run(clearSafetyOverrideNow);
+  function clearSafetyOverrideNow(){
+    if(window.State) State.emergency=false;
     const wasBlackout=blackoutActive;
     stopRunningLooks();
     setEmergencyUI(false);
@@ -177,8 +179,12 @@ window.__blindLiveMode = true;
     if(typeof window.log==="function") window.log("Safety override cleared — previous lighting state restored","ok");
   }
 
-  function emergencyWhite(){
+  // The safety buttons always act on the stage, whatever is being edited blind.
+  // State.emergency: nothing (parked lights, other cue lists, limits) may hold a light down.
+  const emergencyWhite=()=>window.LXStage.run(emergencyWhiteNow);
+  function emergencyWhiteNow(){
     if(emergencyActive){clearSafetyOverride();return;}
+    if(window.State) State.emergency=true;
     stopRunningLooks(); snapshotState(); blackoutActive=false;
     if(window.State) State.blackout=false;
     setBlackoutUI(false); setMode("LIVE");
@@ -188,8 +194,10 @@ window.__blindLiveMode = true;
     if(typeof window.log==="function") window.log("EMERGENCY WHITE — safe white at 70% output","warn");
   }
 
-  function blackout(){
+  const blackout=()=>window.LXStage.run(blackoutNow);
+  function blackoutNow(){
     if(blackoutActive){clearSafetyOverride();return;}
+    if(window.State) State.emergency=false;
     stopRunningLooks(); emergencyActive=false; setEmergencyUI(false); setMode("LIVE");
     if(window.State) State.blackout=true; setBlackoutUI(true);
     if(typeof window.updateDMX==="function") window.updateDMX();

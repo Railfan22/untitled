@@ -536,7 +536,7 @@
   ];
 
   function buildReference(body) {
-    body.innerHTML = `<div class="lx-cmdref">${[...REFERENCE, ...(window.LXMoreCommands?.REFERENCE || [])].map(([title, rows]) => `<h5>${title.toUpperCase()}</h5><div class="lx-cmdref-grid">${rows.map(([cmd, what]) => `<button type="button" data-cmd="${cmd.replace(/"/g, "&quot;")}"><code>${cmd}</code><span>${what}</span></button>`).join("")}</div>`).join("")}<p>↑ and ↓ in the command line bring back earlier commands. Click any line above to put it in the command line, then press Enter.</p></div>`;
+    body.innerHTML = `<div class="lx-cmdref">${[...REFERENCE, ...(window.LXToolCommands?.REFERENCE || []), ...(window.LXMoreCommands?.REFERENCE || [])].map(([title, rows]) => `<h5>${title.toUpperCase()}</h5><div class="lx-cmdref-grid">${rows.map(([cmd, what]) => `<button type="button" data-cmd="${cmd.replace(/"/g, "&quot;")}"><code>${cmd}</code><span>${what}</span></button>`).join("")}</div>`).join("")}<p>↑ and ↓ in the command line bring back earlier commands. Click any line above to put it in the command line, then press Enter.</p></div>`;
     body.addEventListener("click", e => {
       const b = e.target.closest("button[data-cmd]");
       if (!b) return;
@@ -608,5 +608,8 @@
   // stacking wrappers until commands overflowed and Enter did nothing.
   const retry = setInterval(() => { if (installed || install()) clearInterval(retry); }, 1000);
 
-  window.LXCommandLine = Object.freeze({ reference: REFERENCE, parse, describe, undo, redo, history: () => [...history] });
+  // Undo goes back over levels; ones from a cue edited blind mustn't land on the stage.
+  const forget = () => { undoStack.length = redoStack.length = 0; };
+
+  window.LXCommandLine = Object.freeze({ remember, forget, reference: REFERENCE, parse, describe, undo, redo, history: () => [...history] });
 })();

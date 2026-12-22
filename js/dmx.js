@@ -91,7 +91,8 @@ let lastVisualizerDMX=null,visualizerDMXTimer=null,lastVisualizerSentAt=0;
 function postVisualizerDMX(){
 visualizerDMXTimer=null;
 if(!visualizerWindow||visualizerWindow.closed)return;
-const dmx=State.dmx;
+// Editing a cue blind can show that cue here instead of the stage.
+const dmx=window.LXBlindEdit?.previewDMX?.()||State.dmx;
 if(lastVisualizerDMX&&lastVisualizerDMX.length===dmx.length&&lastVisualizerDMX.every((v,i)=>v===dmx[i]))return;
 lastVisualizerDMX=dmx.slice();
 lastVisualizerSentAt=performance.now();
@@ -229,17 +230,22 @@ const ch=base+mapValue;
 if(ch>=0&&ch<State.dmx.length)setDMX(ch,value);
 }
 
-function updateDMX(){
+// preview: only work the levels out (a cue being edited blind, for the
+// visualiser). Nothing is sent and nothing on the stage is touched.
+function updateDMX(preview=false){
+preview=preview===true;
 // Captured fixtures go back on their target first, whatever moved them (js/target.js).
-try{window.Targets?.enforce?.();}catch(error){console.warn("[TARGET] enforce failed",error);}
+if(!preview)try{window.Targets?.enforce?.();}catch(error){console.warn("[TARGET] enforce failed",error);}
 State.dmx.fill(0);
-if(!Array.isArray(State.fixtures)||!State.fixtures.length){ArtNet.send();return;}
+if(!Array.isArray(State.fixtures)||!State.fixtures.length){if(!preview)ArtNet.send();return;}
 initFixtureStates();
+// Parked lights and limiting faders (js/output-layers.js).
+const layers=preview?null:window.LXLayers;
 
 const clamp255=v=>Math.max(0,Math.min(255,Math.round(Number(v)||0)));
 const clamp100=v=>Math.max(0,Math.min(100,Number(v)||0));
 const normaliseHue=h=>{h=Number(h);if(!Number.isFinite(h))h=0;h%=360;if(h<0)h+=360;return h;};
-const blackout=Boolean(State.blackout);
+const blackedOut=Boolean(State.blackout)&&!preview;
 
 function colourHSL(h,s,l){
 h=normaliseHue(h);s=clamp100(s)/100;l=clamp100(l)/100;
@@ -301,14 +307,17 @@ const def=getFixtureDefinition(fixture);if(!def)return;
 const map=def.map||{};const base=getFixtureBaseAddress(fixture);if(base<0)return;
 const saved=fixtureState(fixture.id)||State.current||{};
 
+// A parked level holds through the grand master and blackout, as on an Eos.
+const parked=layers?layers.parkedLevel(fixture.id):null;
+const blackout=blackedOut&&parked==null;
 // No master dimmer: intensity alone sets the level (an old "master" value
 // left in a show, e.g. 0 after Clear, must not hold a light dark).
 const master=1;
 const intensity=clamp100(saved.intensity??100)/100;
 // Faders page: a group fader brings its lights up to its level when
 // that's brighter (submaster), and the grand master scales everything.
-const faders=window.LXFaders;
-const level=blackout?0:master*Math.max(intensity,faders?faders.levelFor(fixture.id):0)*(faders?faders.grand():1);
+const faders=preview?null:window.LXFaders;
+const level=blackout?0:parked!=null?parked/100:master*Math.max(intensity,faders?faders.levelFor(fixture.id):0)*(faders?faders.grand()*faders.limitFor(fixture.id):1);
 
 const hue=normaliseHue(saved.hue??0),sat=clamp100(saved.sat??100);
 
@@ -392,19 +401,22 @@ if(typeof map.tilt==="number"){write(base,map.tilt,saved.tilt??128);if(typeof ma
 });
 // Faders page DMX-channel faders: that channel goes at least to the
 // fader's level (brighter wins), blackout aside.
-if(!blackout&&window.LXFaders?.dmxLevels){for(const [key,v] of window.LXFaders.dmxLevels()){const[u,a]=key.split(":").map(Number);const i=(u-1)*DMX_CHANNELS+(a-1);if(i>=0&&i<State.dmx.length)State.dmx[i]=Math.max(State.dmx[i],clamp255(v));}}
+if(!blackedOut&&!preview&&window.LXFaders?.dmxLevels){for(const [key,v] of window.LXFaders.dmxLevels()){const[u,a]=key.split(":").map(Number);const i=(u-1)*DMX_CHANNELS+(a-1);if(i>=0&&i<State.dmx.length)State.dmx[i]=Math.max(State.dmx[i],clamp255(v));}}
+if(preview)return;
+layers?.parkAddresses(State.dmx);
 // Haze & fog safety: a smoke machine that has run too long is cut (js/atmos-safety.js).
 try{window.LXAtmos?.limit?.(State.dmx);}catch(error){console.warn("[ATMOS]",error);}
 ArtNet.send();
 }
 
+window.LXRenderDMX=updateDMX; // the plain one, before other files wrap it
+
 // Each running fade registers how to jump to its end. finishFade() uses that so
 // recording right after a change stores the new look, not a half-faded one.
-let fadeFinisher=null;
-window.trackFade=(id,finish)=>{fadeFinisher={id,finish};return id;};
+window.trackFade=(id,finish)=>{State.fadeFinisher={id,finish};return id;};
 window.finishFade=()=>{
-if(State.fading==null||fadeFinisher?.id!==State.fading)return;
-const {finish}=fadeFinisher;fadeFinisher=null;
+if(State.fading==null||State.fadeFinisher?.id!==State.fading)return;
+const {finish}=State.fadeFinisher;State.fadeFinisher=null;
 LXClock.cancel(State.fading);State.fading=null;finish();
 };
 function fadeTo(target,duration=1000,targetFixtureStates=null){
