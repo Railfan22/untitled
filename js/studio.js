@@ -43,7 +43,6 @@
     tracking: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 4v16M15 4v16"/>',
     timecode: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>',
     starter: '<path d="M5 19c2-6 6-10 14-14-2 8-6 12-12 14"/><path d="M9 15l-2-2"/>',
-    qlab: '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
     remote: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
     sidebar: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14"/>',
@@ -62,7 +61,7 @@
   const SECTIONS = [
     ["Show", [["cues", "Cues"], ["lights", "Lights"], ["groups", "Groups"], ["palettes", "Palettes"]]],
     ["Program", [["effects", "Effects"], ["chases", "Chases"], ["patch", "Patch"]]],
-    ["Tools", [["viz", "Visualiser", () => cmd("viz")], ["faders", "Faders", () => legacyPage("faders", "Faders")], ["magic", "Magic Sheet", () => window.LXWindows?.open("magic")], ["script", "Script", () => window.LXWindows?.open("script")], ["tracking", "Tracking Sheet", () => window.LXWindows?.open("tracking")], ["timecode", "Timecode", () => window.LXWindows?.open("timecode")], ["starter", "Show Starter", () => window.LXWindows?.open("starter")], ["qlab", "QLab", () => legacyPage("qlab", "QLab")], ["remote", "Phone Remote", () => document.getElementById("lxRemoteBtn")?.click()]]],
+    ["Tools", [["viz", "Visualiser", () => cmd("viz")], ["faders", "Faders", () => legacyPage("faders", "Faders")], ["magic", "Magic Sheet", () => window.LXWindows?.open("magic")], ["script", "Script", () => window.LXWindows?.open("script")], ["tracking", "Tracking Sheet", () => window.LXWindows?.open("tracking")], ["timecode", "Timecode", () => window.LXWindows?.open("timecode")], ["starter", "Show Starter", () => window.LXWindows?.open("starter")], ["remote", "Phone Remote", () => document.getElementById("lxRemoteBtn")?.click()]]],
     ["", [["settings", "Settings", () => window.LXPrefs?.open?.()]]]
   ];
 
@@ -448,7 +447,7 @@
     window.updateControlsForSelection?.();
   }
 
-  // An old editor (Effects, Chases, Patch, Faders, QLab) in a sheet, until each has its own.
+  // An old editor (Effects, Chases, Patch, Faders) in a sheet, until each has its own.
   let legacy = null;
   function legacyPage(id, title) {
     const page = document.getElementById(`page-${id}`);

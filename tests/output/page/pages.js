@@ -5,7 +5,6 @@ T.suite("Pages and a big rig", test => {
     pars(3); cues([10, 20, 30]);
     const blank = [];
     for (const link of document.querySelectorAll(".nav-link[data-page]")) {
-      if (link.dataset.page === "qlab") continue; // needs a licence
       link.click(); await wait(60);
       const page = document.getElementById(`page-${link.dataset.page}`);
       if (!page || !page.classList.contains("active") || page.getBoundingClientRect().height < 50 || !page.innerText.trim()) blank.push(link.dataset.page);

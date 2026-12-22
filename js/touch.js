@@ -303,7 +303,7 @@
       ${T} input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=color]),${T} select{min-height:42px!important;font-size:15px!important}
       ${T} input[type=checkbox],${T} input[type=radio]{width:24px;height:24px}
       ${T} .nav-link{min-height:52px!important}
-      ${T} .item-list > *,${T} .fixture-item,${T} .pt-row,${T} .qlab-sync-list > *{min-height:46px!important}
+      ${T} .item-list > *,${T} .fixture-item,${T} .pt-row{min-height:46px!important}
       ${T} .cl-row{height:48px!important;font-size:14px!important}
       ${T} .cl-head{height:34px}
       ${T} #btnCueGo{min-width:120px;font-size:16px!important;font-weight:900}

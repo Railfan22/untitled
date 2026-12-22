@@ -143,20 +143,12 @@
   }
 
   function snapshotExternalSettings(fixtures) {
-    const liveQLab = window.QLab;
-    const liveCueLinks = liveQLab?.cueLinks && typeof liveQLab.cueLinks === "object" ? cloneValue(liveQLab.cueLinks) : null;
-    const liveTimeTriggers = liveQLab?.timeTriggers && typeof liveQLab.timeTriggers === "object" ? cloneValue(liveQLab.timeTriggers) : null;
-    const storedConnection = readStoredJSON("qlabConnectionSettings", {});
-    const connection = liveQLab && typeof liveQLab === "object" ? {
-      ip: liveQLab.ip,
-      bridgePort: liveQLab.bridgePort,
-      passcode: liveQLab.passcode
-    } : storedConnection;
+    // Links made on the old QLab page: nothing uses them now, but shows keep them.
     return {
       qlab: {
-        connection: cloneValue(connection || storedConnection || {}),
-        cueLinks: liveCueLinks || readStoredJSON("qlabCueLinks", {}),
-        timeTriggers: liveTimeTriggers || readStoredJSON("qlabTimeTriggers", {})
+        connection: readStoredJSON("qlabConnectionSettings", {}),
+        cueLinks: readStoredJSON("qlabCueLinks", {}),
+        timeTriggers: readStoredJSON("qlabTimeTriggers", {})
       },
       tapo: snapshotTapoSettings(fixtures),
       multiOutputs: getMultiOutputShowState(),
@@ -303,20 +295,6 @@
     }
     if (Array.isArray(external.multiOutputs)) writeStoredJSON("lighting-multi-outputs", external.multiOutputs);
     if (external.outputSettings && typeof external.outputSettings === "object") restoreOutputSettingsShowState(external.outputSettings);
-    try {
-      if (window.QLab) {
-        const connection = qlab.connection || {};
-        if (connection.ip != null) window.QLab.ip = String(connection.ip);
-        if (connection.bridgePort != null) window.QLab.bridgePort = Number(connection.bridgePort) || 8083;
-        if (connection.passcode != null) window.QLab.passcode = String(connection.passcode);
-        if (qlab.cueLinks && typeof qlab.cueLinks === "object") window.QLab.cueLinks = cloneValue(qlab.cueLinks);
-        if (qlab.timeTriggers && typeof qlab.timeTriggers === "object") window.QLab.timeTriggers = cloneValue(qlab.timeTriggers);
-        window.QLab.saveStoredLinks?.();
-        window.QLab.renderLinkEditor?.();
-        window.QLab.renderCueSync?.();
-        window.QLab.updateStatus?.(window.QLab.connected);
-      }
-    } catch (error) { console.warn("[SHOW] QLab settings refresh failed:", error); }
     try {
       window.dispatchEvent(new CustomEvent("show-multi-output-restore", {
         detail: {

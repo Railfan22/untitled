@@ -564,9 +564,6 @@ select:focus-visible {
 .btn-primary,
 .btn-secondary,
 .btn-danger-soft,
-.btn-qlab-go,
-.btn-qlab-stop,
-.btn-qlab-panic,
 .btn-icon {
   min-height: 32px;
   padding: 0 11px;
@@ -760,114 +757,6 @@ select:focus-visible {
   width: 130px;
 }
 
-/* ---------- QLab ---------- */
-
-.qlab-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, .8fr);
-  gap: 9px;
-}
-
-.qlab-main {
-  min-width: 0;
-}
-
-.qlab-sync {
-  min-width: 0;
-}
-
-.qlab-links {
-  grid-column: 1 / -1;
-}
-
-.qlab-connection-row {
-  display: flex;
-  gap: 7px;
-}
-
-.qlab-status {
-  display: inline-flex;
-  align-items: center;
-  min-height: 25px;
-  padding: 0 8px;
-  border-radius: 999px;
-  font-size: 8px;
-  font-weight: 800;
-  letter-spacing: .6px;
-}
-
-.qlab-status.connected {
-  color: var(--accent-2);
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-line);
-}
-
-.qlab-status.disconnected {
-  color: #ff7b88;
-  background: var(--danger-soft);
-  border: 1px solid rgba(255,82,101,.2);
-}
-
-.transport {
-  display: grid;
-  grid-template-columns: 1.15fr 1.15fr .8fr .8fr;
-  gap: 7px;
-  margin-top: 12px;
-}
-
-.transport-go,
-.transport-stop {
-  min-height: 66px;
-  border-radius: 9px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  font-size: 18px;
-}
-
-.transport-go span,
-.transport-stop span {
-  font-size: 8px;
-  letter-spacing: 1.3px;
-}
-
-.btn-qlab-go {
-  background: #16a56f;
-  color: #fff;
-  border: 1px solid rgba(84,242,200,.25);
-}
-
-.btn-qlab-go:hover { background: #1ac481; }
-
-.btn-qlab-stop {
-  background: #b52f40;
-  color: #fff;
-}
-
-.btn-qlab-stop:hover { background: #d83b4e; }
-
-.transport-small {
-  min-height: 66px;
-}
-
-.cue-button-grid {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 6px;
-}
-
-.stop-grid {
-  margin-top: 6px;
-}
-
-.qlab-sync-list {
-  max-height: 300px;
-  overflow-y: auto;
-  margin-top: 10px;
-}
-
 .empty-state {
   min-height: 90px;
   display: grid;
@@ -884,82 +773,6 @@ select:focus-visible {
   font-size: 9px;
   line-height: 1.5;
 }
-
-.link-editor-list {
-  max-height: 310px;
-  overflow-y: auto;
-}
-
-.link-panel {
-  background: #0b1114;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 10px;
-  margin-bottom: 6px;
-}
-
-.link-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.link-row:last-child {
-  border-bottom: 0;
-}
-
-.link-input {
-  min-height: 30px;
-  background: #10171b;
-  border: 1px solid var(--border);
-  color: var(--text);
-  border-radius: 6px;
-  padding: 0 8px;
-  font-size: 9px;
-}
-
-.link-btn {
-  min-height: 28px;
-  padding: 0 8px;
-}
-
-.panic-card {
-  grid-column: 1 / -1;
-  min-height: 62px;
-  padding: 10px 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 15px;
-  border: 1px solid rgba(255,82,101,.25);
-  border-radius: var(--r-md);
-  background: linear-gradient(90deg, rgba(255,82,101,.07), rgba(255,82,101,.025));
-}
-
-.panic-card strong {
-  display: block;
-  margin-top: 3px;
-  color: #d8a0a6;
-  font-size: 10px;
-}
-
-.panic-label {
-  color: #ff6577;
-  font-size: 7px;
-  font-weight: 900;
-  letter-spacing: 1.3px;
-}
-
-.btn-qlab-panic {
-  min-height: 38px;
-  background: #a9273a;
-  border: 1px solid rgba(255,100,120,.3);
-  color: #fff;
-}
-
-.btn-qlab-panic:hover { background: #c73146; }
 
 /* ---------- Effects ---------- */
 
@@ -1621,15 +1434,6 @@ select:focus-visible {
 
   .live-grid {
     grid-template-columns: minmax(180px, .6fr) minmax(300px, 1.4fr);
-  }
-
-  .qlab-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .qlab-links,
-  .panic-card {
-    grid-column: auto;
   }
 }
 

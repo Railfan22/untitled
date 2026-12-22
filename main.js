@@ -48,11 +48,9 @@ app.on('second-instance', () => {
 });
 let servicesStarted = false;
 let relayService = null;
-let qlabBridgeService = null;
 let multiOutputService = null;
 let citpService = null;
 let shuttingDown = false;
-let qlabLicenseTimer = null;
 
 // ---- Shows folder (and working across two Macs) ----
 // Shows live in Documents/LX Console Shows unless you choose iCloud Drive
@@ -569,42 +567,15 @@ function startServices() {
   if (servicesStarted) return;
   servicesStarted = true;
   step('./relay.js'); try { relayService = require('./relay.js'); console.log('✅ ART-NET relay service started'); } catch (err) { console.error('❌ ART-NET relay failed:', err); }
-  // QLab is deliberately NOT started here. It is a Pro-only service and is
-  // started below only after the renderer confirms the active licence tier.
   step('./multi-output.js'); try { multiOutputService = require('./multi-output.js'); console.log('✅ Multi-universe output service started'); } catch (err) { console.error('❌ Multi-universe output failed:', err); }
   step('./citp.js'); try { citpService = require('./citp.js'); console.log('✅ CITP service started'); } catch (err) { console.error('❌ CITP service failed:', err); }
   step('desk link'); try { getDeskLink(); } catch (err) { console.error('❌ QLab Connect link failed:', err); }
 }
 
-function startQLabBridgeIfPro() {
-  if (!mainWindow || mainWindow.isDestroyed() || qlabBridgeService) return;
-  mainWindow.webContents.executeJavaScript(
-    'window.License && typeof window.License.getTier === "function" ? window.License.getTier() : "free"',
-    true
-  ).then(tier => {
-    if (String(tier).toLowerCase() !== 'pro') {
-      console.log(`🔒 QLab bridge waiting for PRO licence (current: ${String(tier || 'free').toUpperCase()})`);
-      if (!qlabLicenseTimer) qlabLicenseTimer = setTimeout(() => { qlabLicenseTimer = null; startQLabBridgeIfPro(); }, 1000);
-      return;
-    }
-    try {
-      qlabBridgeService = require('./js/qlab-bridge.js');
-      console.log('🎵 QLab bridge service started for PRO licence');
-    } catch (err) {
-      console.error('❌ QLab bridge failed:', err);
-      if (!qlabLicenseTimer) qlabLicenseTimer = setTimeout(() => { qlabLicenseTimer = null; startQLabBridgeIfPro(); }, 1000);
-    }
-  }).catch(err => {
-    console.error('❌ Unable to determine licence for QLab bridge:', err);
-    if (!qlabLicenseTimer) qlabLicenseTimer = setTimeout(() => { qlabLicenseTimer = null; startQLabBridgeIfPro(); }, 1000);
-  });
-}
-
 function stopServices() {
   if (shuttingDown) return;
   shuttingDown = true;
-  if (qlabLicenseTimer) { clearTimeout(qlabLicenseTimer); qlabLicenseTimer = null; }
-  for (const [name, service] of [['Art-Net relay', relayService], ['QLab bridge', qlabBridgeService], ['Multi-universe output', multiOutputService], ['CITP', citpService]]) {
+  for (const [name, service] of [['Art-Net relay', relayService], ['Multi-universe output', multiOutputService], ['CITP', citpService]]) {
     try { if (service && typeof service.shutdown === 'function') service.shutdown(); } catch (err) { console.error(`❌ ${name} shutdown failed:`, err); }
   }
 }
@@ -663,7 +634,7 @@ function buildApplicationMenu() {
       label: 'View',
       submenu: [
         page('Live Control', 'page:live'), page('Patch', 'page:patch'), page('Cue Inspector', 'page:inspector'),
-        page('Chases', 'page:chases'), page('Effects', 'page:effects'), page('QLab', 'page:qlab'), page('Magic Sheet', 'page:magic'),
+        page('Chases', 'page:chases'), page('Effects', 'page:effects'), page('Magic Sheet', 'page:magic'),
         { type: 'separator' },
         page('3D Visualiser', 'viz'),
         { type: 'separator' },
@@ -733,11 +704,8 @@ function createWindow() {
   // backgroundThrottling:false matters here specifically: Chromium's
   // default is to throttle a window's timers (setTimeout/rAF) once it
   // loses focus/visibility to another window — which is exactly what
-  // happens the moment the visualizer popup opens and takes focus. The
-  // QLab bridge client's reconnect loop and the license-tier bootstrap
-  // poll both run on setTimeout in THIS window, so throttling them made
-  // QLab connections stall or drop for as long as the visualizer stayed
-  // open, recovering only once it closed and this window got focus back.
+  // happens the moment the visualizer popup opens and takes focus. Fades,
+  // effects and output are timed in THIS window, so they'd stall with it.
   // The new interface on a Mac: the window's buttons sit in its toolbar, like Apple's apps.
   const uiFile = path.join(app.getPath('userData'), 'ui.json');
   let uiChoice = 'classic';
@@ -754,11 +722,10 @@ function createWindow() {
 
   mainWindow.webContents.once('did-finish-load', () => {
     step('page loaded');
-    startQLabBridgeIfPro();
 
     // The page loads everything it needs itself (index.html), including what
-    // used to be injected from here: multi-output, RDM, the effect/chase
-    // commands and QLab start-up (js/qlab-boot.js).
+    // used to be injected from here: multi-output, RDM and the effect/chase
+    // commands.
   });
 
   mainWindow.on('closed', () => { mainWindow = null; });

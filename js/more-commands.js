@@ -11,7 +11,7 @@
  *                        timeline, fog and haze, and the programmer cleared
  *   pause / resume       hold a fade where it is / carry on
  *   top                  back to the top of the cue list (lights stay)
- *   …and windows, pages, outputs, MIDI, QLab, the phone remote, the
+ *   …and windows, pages, outputs, MIDI, the phone remote, the
  *   visualiser's toolbar, faders, selection and more. "help" lists them.
  *
  * Asked by js/command-line.js before the older parsers; every pattern here is
@@ -107,7 +107,7 @@
     preferences: "prefs", settings: "prefs", "fixture info": "fixtureinfo", info: "fixtureinfo", commands: "commands", help: "commands",
     script: "script", "the script": "script", focus: "focus", "point and shoot": "focus", timecode: "timecode", "cue list": "cuelist", cuelist: "cuelist"
   };
-  const PAGES = { live: "live", "live control": "live", patch: "patch", inspector: "inspector", "cue inspector": "inspector", chases: "chases", effects: "effects", qlab: "qlab", faders: "faders", magic: "magic", "magic sheet": "magic" };
+  const PAGES = { live: "live", "live control": "live", patch: "patch", inspector: "inspector", "cue inspector": "inspector", chases: "chases", effects: "effects", faders: "faders", magic: "magic", "magic sheet": "magic" };
 
   function openWindow(name, open = true) {
     const id = WINDOWS[name] || (window.LXWindows?.list?.() || []).find(w => w === name);
@@ -199,8 +199,6 @@
     [/^(?:output|outputs|dmx output|art-?net output)\s+(on|off)$/, m => (click(m[1] === "on" ? "artnetStart" : "artnetStop"), say(`Output ${m[1]}`))],
     [/^(?:start|enable) output$/, () => (click("artnetStart"), say("Output on"))],
     [/^(?:stop|disable) output$/, () => (click("artnetStop"), say("Output off"))],
-    [/^qlab\s+(connect|reconnect)$/, () => (click("qlabConnect"), say("Connecting to QLab…", "info"))],
-    [/^qlab\s+test$/, () => (click("qlabTest"), say("Test message sent to QLab", "info"))],
     [/^midi\s+(connect|disconnect|refresh|learn|clear)$/, m => (click({ connect: "midiConnect", disconnect: "midiDisconnect", refresh: "midiRefresh", learn: "midiLearn", clear: "midiClearMapping" }[m[1]]), say(`MIDI ${m[1]}`))],
     [/^remote\s+(on|off)$/, m => (window.LXRemote?.setEnabled?.(m[1] === "on"), say(`Phone remote ${m[1]}`))],
     [/^remote(?:\s+info)?$/, async () => { const i = await window.LXRemote?.getInfo?.(); return say(i ? `Phone remote ${i.enabled ? "on" : "off"}${i.running && i.addresses?.length ? ` — ${i.addresses.map(a => `${a.includes(":") ? `[${a}]` : a}:${i.port}`).join(" or ")}` : ""}${i.pin ? ` · PIN ${i.pin}` : ""}` : "The phone remote isn't available here", "info"); }],
@@ -320,7 +318,7 @@
     ["open <window>", "open a window", "Windows"], ["close <window>", "close a window", "Windows"], ["windows", "list the windows", "Windows"], ["dock all", "put every window back", "Windows"],
     ["page <page>", "go to a page", "Windows"], ["pages", "list the pages", "Windows"], ["look mac", "Light Spark looks like a Mac app", "Windows"], ["look classic", "the original look", "Windows"], ["blind", "blind mode: nothing goes to the stage", "Windows"], ["live", "live mode", "Windows"],
     ["screen zoom <pct>", "make the screen bigger or smaller", "Windows"], ["screen zoom reset", "screen back to 100%", "Windows"],
-    ["output <onoff>", "DMX output on or off", "Outputs"], ["qlab connect", "connect to QLab", "Outputs"], ["qlab test", "send QLab a test message", "Outputs"],
+    ["output <onoff>", "DMX output on or off", "Outputs"],
     ["midi connect", "connect MIDI", "Outputs"], ["midi disconnect", "disconnect MIDI", "Outputs"], ["midi learn", "learn a MIDI control", "Outputs"], ["midi refresh", "look for MIDI devices", "Outputs"],
     ["remote <onoff>", "the phone remote on or off", "Outputs"], ["remote", "the phone remote's address and PIN", "Outputs"], ["remote new pin", "a new PIN for the remote", "Outputs"],
     ["master <level>", "the grand master", "Levels"], ["fader <number> @ <level>", "a fader to a level", "Levels"], ["fader <number> flash", "flash a fader", "Levels"], ["faders out", "every fader to 0", "Levels"],
@@ -358,8 +356,8 @@
 
   const REFERENCE = [
     ["Playback", [["kill", "stop the cue list: lights out, GO starts from the first cue"], ["kill 3", "…fading out over 3 s"], ["kill all", "kill cues, chases, effects, timecode, fog & haze (also: panic)"], ["pause", "hold a fade where it is"], ["resume", "carry on"], ["top", "back to the top of the list, lights stay"], ["go 5 in 2", "cue 5 in 2 s"], ["snap 5", "cue 5 instantly"], ["set next 7", "GO plays cue 7 next"], ["skip", "skip the next cue"], ["again", "play the live cue again"], ["what's next", "the next cue and its GO note"], ["go to scene let it go", "GO goes to the start of a scene"], ["cue 5 gonote first chorus", "what the operator GOes on"]]],
-    ["Windows & pages", [["open palettes", "open a window (cue list, timecode, tracking sheet…)"], ["close palettes", "close it"], ["dock all", "put every window back"], ["page faders", "go to a page (live, patch, inspector, chases, effects, qlab, faders, magic, or 1–4)"], ["blind", "blind mode"], ["live", "live mode"], ["screen zoom 120", "make everything bigger"]]],
-    ["Outputs & levels", [["output off", "stop DMX output (output on to start)"], ["qlab connect", "connect to QLab"], ["midi connect", "connect MIDI (also learn, refresh)"], ["remote on", "the phone remote"], ["master 80", "grand master to 80%"], ["fader 3 @ 50", "a fader to 50%"], ["fader 3 flash", "flash it"], ["select lit", "every light that's on (also unlit, colour, all, none, invert)"], ["what's on", "every light that's on, and its level"], ["running", "which chases and effects are running"]]],
+    ["Windows & pages", [["open palettes", "open a window (cue list, timecode, tracking sheet…)"], ["close palettes", "close it"], ["dock all", "put every window back"], ["page faders", "go to a page (live, patch, inspector, chases, effects, faders, magic, or 1–4)"], ["blind", "blind mode"], ["live", "live mode"], ["screen zoom 120", "make everything bigger"]]],
+    ["Outputs & levels", [["output off", "stop DMX output (output on to start)"], ["midi connect", "connect MIDI (also learn, refresh)"], ["remote on", "the phone remote"], ["master 80", "grand master to 80%"], ["fader 3 @ 50", "a fader to 50%"], ["fader 3 flash", "flash it"], ["select lit", "every light that's on (also unlit, colour, all, none, invert)"], ["what's on", "every light that's on, and its level"], ["running", "which chases and effects are running"]]],
     ["Visualiser", [["viz views 4", "3D, plan, front and side"], ["viz view plan", "a camera view (or one you saved)"], ["viz picture", "save a picture in your Shows folder"], ["viz record", "record a video (viz stop to save)"], ["viz lights", "the lights table"], ["viz haze 30", "room haze"], ["viz house on", "house lights (also work, grid, targets)"], ["viz plot", "the lighting plot"]]],
     ["Show tools", [["show starter", "Frozen colours, song cues, area groups"], ["tracking sheet", "every light's level in every cue"], ["timeline", "the song timeline"], ["cue sheet", "a printable cue sheet"], ["tempo 120", "the BPM effects follow (tap to tap it)"], ["fog limit 10", "longest the fog may run"], ["atmos off", "fog and haze off"]]]
   ];

@@ -32,7 +32,7 @@
     sidebar: "icons",          // icons (expand on hover) | labels
     sidebarWidth: 214,
     clock: "off",              // off | 24 | 12
-    topStatus: true,           // Art-Net / QLab / MIDI lights
+    topStatus: true,           // Art-Net / MIDI lights
     topSafety: true,           // WHITE and BLACKOUT buttons
     topLicence: true,          // licence buttons
     logDocked: false,          // console log in the bottom bar, or only as a window
@@ -344,7 +344,7 @@
 
     host.appendChild(panel("layout", "prefTop", "Top Bar", "LAYOUT",
       row("Clock", "Time of day in the top bar.", seg("clock", [["off", "Off"], ["24", "24-hour"], ["12", "12-hour"]])) +
-      row("Status lights", "Art-Net, QLab and MIDI connection lights.", onOff("topStatus")) +
+      row("Status lights", "Art-Net and MIDI connection lights.", onOff("topStatus")) +
       row("WHITE and BLACKOUT buttons", "Hide them if you don't want them pressed by accident. The commands still work.", onOff("topSafety")) +
       row("Licence buttons", "LICENSE and PRO.", onOff("topLicence"))));
 
@@ -667,6 +667,7 @@
     if (!old) return true;
     if (old.classList.contains("active")) document.querySelector('.nav-link[data-page="live"]')?.click();
     old.remove();
+    document.querySelectorAll(".nav-link[data-page]").forEach((b, i) => { const tag = b.querySelector("b"); if (tag) tag.textContent = String(i + 1).padStart(2, "0"); });
     return true;
   }
 
