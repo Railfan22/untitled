@@ -5,15 +5,16 @@ T.suite("Pages and a big rig", test => {
     pars(1); await command("1 @ full"); T.wheel(0, 100); await wait(500);
     const faders = () => ["r", "g", "b"].map(k => Number(document.querySelector(`[data-rgbw-input="${k}"]`).value));
     // The quickest of three: another busy app can hold up one go, a slow desk holds up them all.
-    let took = Infinity;
+    // A computer that draws slowly (GitHub's have no graphics card) gets three frames instead.
+    let took = Infinity, frames = Infinity;
     for (let go = 0; go < 3; go++) {
       T.wheel(0, 100); await until(() => faders()[1] < 5, "the faders didn't go back to red"); await wait(200);
       T.wheel(120, 100);
-      const start = performance.now();
-      while (faders()[1] < 250 && performance.now() - start < 1000) await new Promise(r => requestAnimationFrame(r));
-      took = Math.min(took, performance.now() - start);
+      const start = performance.now(); let drawn = 0;
+      while (faders()[1] < 250 && performance.now() - start < 1000) { await new Promise(r => requestAnimationFrame(r)); drawn++; }
+      took = Math.min(took, performance.now() - start); if (faders()[1] >= 250) frames = Math.min(frames, drawn);
     }
-    same(faders(), [0, 255, 0]); ok(took < 120, `took ${Math.round(took)} ms`);
+    same(faders(), [0, 255, 0]); ok(took < 120 || frames <= 3, `took ${Math.round(took)} ms, ${frames} frames`);
   });
 
   test("the fixture list shows each light's number, colour and level, live", async () => {

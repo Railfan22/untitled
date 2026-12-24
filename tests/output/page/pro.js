@@ -47,9 +47,9 @@ T.suite("Rig, parts and pixels", test => {
       const button = k => document.querySelector(`#dynamicControlsColour [data-kelvin="${k}"]`);
       await until(() => button(0), `no buttons: ${document.getElementById("dynamicControlsColour").textContent.slice(0, 80)}`); ok(button(0).classList.contains("on"), "Off should be lit to start with"); ok(!document.getElementById("dynamic-cto"), "no nameless slider as well");
       button(5600).click(); same([dmx(1, "cto"), dmx(2, "cto")], [[160], [160]]); ok(button(5600).classList.contains("on"), "5600K lit");
-      state(1).cto = 25; await command("1"); await wait(150); ok(button(2700).classList.contains("on"), "anywhere in its range counts");
+      state(1).cto = 25; await command("1"); await until(() => button(2700)?.classList.contains("on"), "anywhere in its range counts");
       button(0).click(); same([dmx(1, "cto"), dmx(2, "cto")], [[0], [160]], "only the selected light");
-      await command("3"); await wait(150); ok(!button(0), "a light without it has no buttons");
+      await command("3"); await until(() => !button(0), "a light without it has no buttons");
     } finally { delete FixtureLibrary["Test White"]; }
   });
 
