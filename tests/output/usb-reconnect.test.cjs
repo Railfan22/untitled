@@ -14,7 +14,7 @@ function unplug(path, { quiet = false } = {}) { // quiet: the computer doesn't s
 let sent = []; // { path, data }
 let opens = 0;
 class SerialPort {
-  static async list() { return [...plugged].map(([path, d]) => ({ path: path.replace("/cu.", "/tty."), vendorId: d.vendorId, productId: d.productId, serialNumber: d.serialNumber })); }
+  static async list() { return [...plugged].map(([path, d]) => ({ path: process.platform === "darwin" ? path.replace("/cu.", "/tty.") : path, vendorId: d.vendorId, productId: d.productId, serialNumber: d.serialNumber })); }
   constructor(o) { this.path = o.path; this.isOpen = false; this.writable = true; this.handlers = {}; }
   on(name, fn) { this.handlers[name] = fn; }
   emit(name, x) { this.handlers[name]?.(x); }
@@ -52,7 +52,8 @@ const of = id => status.find(o => o.id === id) || {};
 const usb = (id, path, more = {}) => ({ id, protocol: "usb", usbDevice: path, universe: 1, source: 1, refreshRate: 40, enabled: true, ...more });
 const config = (...outputs) => client({ type: "MULTI_OUTPUT_CONFIG", outputs });
 const test = async (name, fn) => { await fn(); real.log(`ok   ${name}`); };
-const A = "/dev/cu.usbserial-A", B = "/dev/cu.usbserial-B";
+// Named as each system names them. A Mac lists them as tty and opens them as cu.
+const [A, B, C, D] = process.platform === "win32" ? ["COM3", "COM4", "COM5", "COM6"] : ["A", "B", "C", "D"].map(x => `/dev/cu.usbserial-${x}`);
 const fresh = async () => { await config(); await wait(40); plugged.clear(); sent = []; };
 
 (async () => {
@@ -76,12 +77,12 @@ const fresh = async () => { await config(); await wait(40); plugged.clear(); sen
     plugged.get(A).freeze = false; sent = []; await until(() => sent.length && !of("u").lostAt, "it never came back");
   });
   await test("in another USB socket, it's found by its serial number", async () => {
-    unplug(A); plug(B, "S1"); plug("/dev/cu.usbserial-C", "OTHER"); await until(() => of("u").connected, "it wasn't found"); assert.strictEqual(of("u").openedAs, B);
+    unplug(A); plug(B, "S1"); plug(C, "OTHER"); await until(() => of("u").connected, "it wasn't found"); assert.strictEqual(of("u").openedAs, B);
   });
   await test("a spare of the same model takes over, but never one another output has", async () => {
     await fresh(); plug(A, "S1"); plug(B, "S2"); await config(usb("u", A), usb("v", B)); await until(() => of("u").connected && of("v").connected, "both should start");
     unplug(A); await wait(1800); assert(!of("u").connected && of("v").connected, "it took the other output's dongle");
-    plug("/dev/cu.usbserial-D", "S3"); await until(() => of("u").connected, "the spare wasn't used"); assert.strictEqual(of("u").openedAs, "/dev/cu.usbserial-D"); assert.strictEqual(of("v").openedAs, B);
+    plug(D, "S3"); await until(() => of("u").connected, "the spare wasn't used"); assert.strictEqual(of("u").openedAs, D); assert.strictEqual(of("v").openedAs, B);
   });
   await test("not plugged in when Light Spark starts: it starts when it's plugged in, wherever that is", async () => {
     await fresh(); await config(usb("w", A, { usbId: { ...FTDI, serialNumber: "S9" } })); await wait(1200); assert(!of("w").connected && of("w").error && !of("w").lostAt, "it was never connected, so it isn't lost");
