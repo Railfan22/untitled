@@ -10,11 +10,12 @@ struct MoreView: View {
         NavigationStack {
             List {
                 Section("Show") {
-                    NavigationLink { PalettesView() } label: { Label("Palettes", systemImage: "paintpalette") }
-                    NavigationLink { ChasesView() } label: { Label("Chases", systemImage: "arrow.triangle.2.circlepath") }
-                    NavigationLink { RecordCueView() } label: { Label("Record a Cue", systemImage: "record.circle") }
-                    NavigationLink { CommandView() } label: { Label("Command Line", systemImage: "terminal") }
+                    NavigationLink { PalettesView().offWhileLocked() } label: { Label("Palettes", systemImage: "paintpalette") }
+                    NavigationLink { ChasesView().offWhileLocked() } label: { Label("Chases", systemImage: "arrow.triangle.2.circlepath") }
+                    NavigationLink { RecordCueView().offWhileLocked() } label: { Label("Record a Cue", systemImage: "record.circle") }
+                    NavigationLink { CommandView().offWhileLocked() } label: { Label("Command Line", systemImage: "terminal") }
                 }
+                .offWhileLocked()
 
                 Section {
                     Button(role: .destructive) {
@@ -33,6 +34,7 @@ struct MoreView: View {
                 } footer: {
                     Text("Kill Cue List puts the lights out and GO starts again from the first cue. Kill Everything also stops chases, effects, fog and haze.")
                 }
+                .offWhileLocked()
 
                 Section("Connection") {
                     HStack {

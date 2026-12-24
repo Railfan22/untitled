@@ -162,6 +162,8 @@ function snapshotCueEffect() {
     return snapshot;
 }
 
+// What an effect looks like, besides its type and speed.
+const EFFECT_LOOK = ["colours", "hue", "hues", "sat", "density", "min", "direction", "size", "spread", "order", "ordered", "build", "zos"];
 // Every effect running, for a cue to bring back (several can run at once).
 function snapshotCueEffects() {
     const list = Array.isArray(State.effects) ? State.effects : [];
@@ -173,7 +175,7 @@ function snapshotCueEffects() {
         if (e.levels instanceof Map) snap.levels = Object.fromEntries(e.levels);
         // Its look: colours (desk colour effects like "Fade - red/white"), density, size…
         const o = e.options || {};
-        for (const k of ["colours", "hue", "hues", "sat", "density", "min", "direction", "size", "spread", "order", "zos"]) if (o[k] != null) snap[k] = JSON.parse(JSON.stringify(o[k]));
+        for (const k of EFFECT_LOOK) if (o[k] != null) snap[k] = JSON.parse(JSON.stringify(o[k]));
         return snap;
     }).filter(e => e.type && e.fixtureIds.length);
 }
@@ -205,6 +207,7 @@ function startCueEffectIfNeeded(cue) {
         const effect = { type: String(saved.type), speed: num(saved.speed, 1) };
         if (Number(saved.beats) > 0) effect.beats = Number(saved.beats);
         if (saved.name) effect.name = String(saved.name);
+        for (const k of EFFECT_LOOK) if (saved[k] != null) effect[k] = cloneValue(saved[k]);
         // If the cue recorded a target list, replay that exact list: two
         // effects such as "Rainbow" and "PAR Rainbow" share a type but not
         // their fixtures.
@@ -618,8 +621,15 @@ function cueTiming(cue, forceFade = null) {
             for (const id of partDelayFixtureIds(pd)) lights.set(id, { delay, time });
         }
     }
+    // Cue parts (js/cue-parts.js): lights with times of their own, counted from GO.
+    // They win over a delay by group.
+    if (forceFade == null && Array.isArray(cue?.parts)) for (const part of cue.parts) {
+        const delay = Math.max(0, num(part?.delay, 0)) / rate, time = Math.max(0, num(part?.fade, base.time)) / rate;
+        for (const id of part?.lights || []) lights.set(id, { delay, time, own: true });
+    }
     let total = longest;
-    lights.forEach(l => { total = Math.max(total, l.delay + (l.time != null ? Math.max(...Object.values(parts).map(p => p.delay)) + l.time : longest)); });
+    lights.forEach(l => {
+        if (l.own) { total = Math.max(total, l.delay + l.time); return; } total = Math.max(total, l.delay + (l.time != null ? Math.max(...Object.values(parts).map(p => p.delay)) + l.time : longest)); });
     return { parts, curve, total, lights, longestTime, straight: cue?.colourPath === "straight" };
 }
 
@@ -654,9 +664,10 @@ function cueProgress(timing, key, elapsed, id, rising = true) {
     const w = timing.parts[part] || timing.parts.fade;
     const light = timing.lights instanceof Map ? timing.lights.get(id) : null;
     const t = light ? elapsed - light.delay : elapsed;
-    if (t < w.delay) return 0;
+    const wait = light?.own ? 0 : w.delay;
+    if (t < wait) return 0;
     const time = light && light.time != null ? light.time : w.time;
-    return (CURVES[timing.curve] || CURVES.smooth)(time <= 0 ? 1 : Math.min(1, (t - w.delay) / time));
+    return (CURVES[timing.curve] || CURVES.smooth)(time <= 0 ? 1 : Math.min(1, (t - wait) / time));
 }
 
 /*
@@ -693,7 +704,8 @@ function fadeLighting(from, to, timing, finished) {
         if (typeof finished === "function") finished();
         return;
     }
-    const start = performance.now();
+    // Time as the cue sees it: the rate master and freeze (js/playback-master.js) bend it.
+    let was = performance.now(), spent = 0;
     const ids = new Set([...from.fixtureMap.keys(), ...to.fixtureMap.keys()]);
     const blend = (key, a, b, elapsed, id) => {
         const p = cueProgress(timing, key, elapsed, id, num(b) >= num(a));
@@ -701,7 +713,11 @@ function fadeLighting(from, to, timing, finished) {
         return p < 1 ? (a ?? b) : (b ?? a);
     };
     function frame(now) {
-        const elapsed = now - start;
+        const pace = timing.paced && window.LXPace ? window.LXPace.speed() : 1;
+        spent += Math.max(0, now - was) * pace;
+        was = Math.max(was, now);
+        if (pace !== 1) State.cueStartedAt = performance.now() - spent; // (progress bars)
+        const elapsed = timing.manual ? timing.manual() * total : spent;
         const global = {};
         const globalKeys = new Set([
             ...Object.keys(from.globalState || {}),
@@ -803,12 +819,14 @@ function scheduleCueFollow(cue, cueIndex, when = "complete") {
     stopFollow();
     const seconds = Math.max(0, num(cue.follow, 0));
     cueLog("Follow armed: Cue " + cueLabel(cueIndex) + " -> next cue " + seconds + "s after its " + (mode === "go" ? "GO" : "fade finishes"));
-    State.followTimer = setTimeout(() => {
+    const fire = () => {
+        if (window.LXPace?.frozen()) { State.followTimer = setTimeout(fire, 100); return; }
         State.followTimer = null;
         if (State.currentCue !== cueIndex) return;
         cueLog("Follow firing: Cue " + cueLabel(cueIndex), "ok");
         goNextCue();
-    }, seconds * 1000);
+    };
+    State.followTimer = setTimeout(fire, seconds * 1000);
 }
 
 // The house curtain is part of a cue's look: recording stores whether it's
@@ -881,12 +899,18 @@ function goToCueNow(index, forceFade) {
     const previous = snapshotCurrentLighting();
     const target = getCueTarget(cue);
     State.currentCue = index;
+    if (forceFade == null && window.LXPace?.timesOff()) forceFade = 0;
     const timing = cueTiming(cue, forceFade);
+    timing.paced = true;
+    // By hand: a fader moves this cue instead of the clock (js/manual-fade.js).
+    const manual = window.LXManual?.taking(index);
+    if (manual) { timing.manual = manual; timing.curve = "linear"; if (timing.total <= 0) { timing.total = 1000; Object.values(timing.parts).forEach(p => { p.time = 1000; }); } }
     const fade = timing.total;
     // Captured lights stay in the operator's hands: cues don't move them.
     if (State.captured instanceof Set) State.captured.forEach(id => { const now = previous.fixtureMap.get(id); if (now) target.fixtureMap.set(id, now); });
     window.LXPaletteLinks?.adopt(cue.refs, State.captured);
     window.LXCueLists?.mainMoved(cueMoves(index, target), timing);
+    if (cue.allfade) window.LXCueLists?.releaseAll(timing.total, true);
     State.cueStartedAt = performance.now();
     fadeLighting(previous, target, timing, () => {
         if (!window.LXStage?.editing()) syncCueControls(target.globalState);
@@ -902,6 +926,7 @@ function goToCueNow(index, forceFade) {
     cueLog("Cue " + cueLabel(index) + ": " + (cue.name || "Cue " + cueLabel(index)) + " - " + (fade <= 0 ? "instant" : "fade " + Math.round(fade) + "ms"));
     playCueCurtain(index, timing);
     runCueMacro(cue, index);
+    window.dispatchEvent(new CustomEvent("lx-cue-started", { detail: { index, cue } }));
     return true;
 }
 
@@ -969,7 +994,7 @@ function peekNextCue() {
 }
 
 // Everything about a cue that isn't its look (kept when it's re-recorded).
-const CUE_OPTIONS = ["noMib", "blocked", "timecode", "delay", "timing", "partDelays", "goNote", "curve", "rate", "followMode", "link", "loop", "disabled", "note", "scene", "colourTag", "macro", "goNoteFromScript", "colourPath", "assert", "spots"];
+const CUE_OPTIONS = ["noMib", "blocked", "timecode", "delay", "timing", "partDelays", "goNote", "curve", "rate", "followMode", "link", "loop", "disabled", "note", "scene", "colourTag", "macro", "goNoteFromScript", "colourPath", "assert", "spots", "parts", "photo", "alert", "allfade"];
 function recordCue(number, name, fadeMs, follow, followEnabled) {
     window.finishFade?.();
     number = parseCueNumber(number);

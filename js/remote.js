@@ -41,6 +41,7 @@
       type: "state",
       mode: typeof window.getConsoleMode === "function" ? window.getConsoleMode() : null,
       blackout: !!s.blackout,
+      locked: Boolean(window.LXLock?.on()),
       master: window.LXFaders?.data ? Number(window.LXFaders.data().grand ?? 100) : master ? Number(master.value) : 100,
       intensity: Number(cur.intensity ?? 100),
       hue: Number(cur.hue ?? 0),
@@ -141,6 +142,11 @@
   }
 
   bridge.onCommand(msg => {
+    // The phone asks for its owner's Face ID or passcode before it sends this.
+    // main.js has already taken the covers off the screens (lock-screen.js).
+    if (msg?.type === "unlock") { if (window.LXLock?.on()) window.LXLock.unlockFromPhone(); publish(); return; }
+    // Locked: the phone can GO, go back and black out, nothing else (js/show-lock.js).
+    if (msg?.type !== "hello" && window.LXLock && !window.LXLock.allows(msg?.type)) { publish(); return; }
     try { handlers[msg.type]?.(msg); } catch (err) { console.error("[REMOTE] command failed:", msg?.type, err); }
     publish();
   });

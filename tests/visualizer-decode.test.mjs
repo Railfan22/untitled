@@ -25,6 +25,12 @@ near(s.rgb[2], 1); assert.ok(s.rgb[0] > 0.7 && s.rgb[0] < 0.9); // the white die
 const wheel = [{ min: 0, max: 25, rgb: [1, 1, 1] }, { min: 26, max: 50, rgb: [1, 0, 0] }];
 assert.deepEqual(wheelColour({ colourWheel: wheel }, 30), [1, 0, 0]);
 
+// A light's own whites (Performer Profile 650) take over from the colour; off leaves it.
+const whites = { type: "rgb", map: { dimmer: 0, r: 1, g: 2, b: 3, cto: 4 }, temperatures: [{ kelvin: 2700, dmx: 20, min: 11, max: 30 }, { kelvin: 8000, dmx: 243, min: 231, max: 255 }] };
+s = decodeFixture(whites, frame({ 0: 255, 3: 255 }), 0); assert.deepEqual(s.rgb, [0, 0, 1]);
+s = decodeFixture(whites, frame({ 0: 255, 3: 255, 4: 20 }), 0); assert.ok(s.rgb[0] > s.rgb[2] && s.rgb[1] > 0.3, "2700K is warm white");
+s = decodeFixture(whites, frame({ 0: 255, 3: 255, 4: 243 }), 0); assert.ok(s.rgb[2] > s.rgb[0] && s.rgb[0] > 0.4, "8000K is cold white");
+
 // Strobe: open below 11, flashing above.
 const strobe = { type: "rgb", map: { r: 0, g: 1, b: 2, strobe: 3 } };
 assert.equal(decodeFixture(strobe, frame({ 0: 255, 3: 5 }), 0).strobeRate, 0);

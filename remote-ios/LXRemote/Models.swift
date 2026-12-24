@@ -117,6 +117,7 @@ struct ConsoleState: Decodable {
     var type = ""
     var mode: String?
     var blackout = false
+    var locked = false      // only GO, Back and Blackout work
     var master: Double = 100
     var intensity: Double = 100
     var hue: Double = 0
@@ -137,7 +138,7 @@ struct ConsoleState: Decodable {
     init() {}
 
     enum K: String, CodingKey {
-        case type, mode, blackout, master, intensity, hue, sat, strobe, currentCue, next, cues, groups, palettes, chases, activeChase, fixtures, swatches, position, log
+        case type, mode, blackout, locked, master, intensity, hue, sat, strobe, currentCue, next, cues, groups, palettes, chases, activeChase, fixtures, swatches, position, log
     }
 
     init(from decoder: Decoder) throws {
@@ -145,6 +146,7 @@ struct ConsoleState: Decodable {
         type = (try? c.decode(String.self, forKey: .type)) ?? ""
         mode = try? c.decode(String.self, forKey: .mode)
         blackout = (try? c.decode(Bool.self, forKey: .blackout)) ?? false
+        locked = (try? c.decode(Bool.self, forKey: .locked)) ?? false
         master = (try? c.decode(Double.self, forKey: .master)) ?? 100
         intensity = (try? c.decode(Double.self, forKey: .intensity)) ?? 100
         hue = (try? c.decode(Double.self, forKey: .hue)) ?? 0

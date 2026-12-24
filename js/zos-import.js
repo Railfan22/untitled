@@ -48,6 +48,12 @@
  * a = rot(unpacked), b = rot(packed), where rot adds each byte then rotates
  * left by one. Saving with nothing changed gives the desk's file back.
  *
+ * Delays by group and cue parts: a desk cue has one set of times for all its
+ * lights, so each group with its own delay is saved as a part cue, the way the
+ * ZerOS manual says to: cue 3 becomes 3, 3.01, 3.02…, each set to "Auto with
+ * previous cue" with a wait, so one GO still plays them all. They're named
+ * "Part 2/4 …" and opening the file puts them back into one cue.
+ *
  * App menu → Open FLX show (.zos)… / Save as FLX show (.zos)…, or
  * "open flx" / "save flx".
  */
@@ -381,6 +387,23 @@
     return null;
   }
 
+  // The named steps of a channel (2700K, 3000K… or a wheel's colours), as the
+  // desk lists them: { name, dmx, min, max }, in 8-bit DMX.
+  function stepsOf(channel) {
+    const out = [];
+    for (const list of kidsOf(one(channel, 0xa))) for (const s of kidsOf(list)) {
+      if (!s.kids) continue;
+      const name = text(one(s, 0)), to = int(one(s, 2));
+      if (!name || to == null) continue;
+      const min = Math.round((int(one(s, 1)) ?? 0) / 256), max = to >> 8;
+      out.push({ name, dmx: Math.max(min, Math.min(max, Math.round((int(one(s, 3)) ?? 0) / 257))), min, max });
+    }
+    return out.sort((a, b) => a.min - b.min);
+  }
+  // The whites a light can make itself on its colour temperature channel.
+  const temperaturesOf = type => (type.list.find(c => attribute(c.label, c.code, c.code2) === "cto")?.steps || [])
+    .filter(s => /^\d{4,5} ?K$/i.test(s.name)).map(s => ({ kelvin: parseInt(s.name, 10), dmx: s.dmx, min: s.min, max: s.max }));
+
   function readType(node) {
     const id = int(one(node, 2));
     const info = one(node, 3);
@@ -394,7 +417,7 @@
       const label = text(one(c, 1));
       if (!label) continue;
       const offset = int(one(c, 4)) ?? 1;
-      list.push({ index: int(one(c, 0)) ?? 0, offset, label, code: int(one(c, 9)), code2: int(one(c, 0x11)), group: int(one(c, 2)), home: int(one(c, 8)) ?? 0 });
+      list.push({ index: int(one(c, 0)) ?? 0, offset, label, code: int(one(c, 9)), code2: int(one(c, 0x11)), group: int(one(c, 2)), home: int(one(c, 8)) ?? 0, steps: stepsOf(c) });
     }
     list.sort((a, b) => a.offset - b.offset);
     list.forEach((c, i) => { c.width = Math.max(1, Math.min(2, (list[i + 1]?.offset ?? channels + 1) - c.offset)); });
@@ -453,7 +476,8 @@
         channels: type.channels, map, ...(Object.keys(homes).length ? { homes } : {}),
         photometrics: like?.photometrics ? JSON.parse(JSON.stringify(like.photometrics)) : { verified: false, sourceType: "LED", ratedLumens: null, beamAngle: null, outputScale: 1 },
         manufacturer: type.maker, model: type.name, custom: true, fromZerOS: true,
-        channelNames: type.list.map(c => ({ offset: c.offset, name: c.label }))
+        channelNames: type.list.map(c => ({ offset: c.offset, name: c.label })),
+        ...(typeof map.cto === "number" ? { temperatures: temperaturesOf(type) } : {})
       }
     };
   }
@@ -509,6 +533,58 @@
   // The main cue list: the playback with the most cues (ties: the lowest
   // number) that isn't a chase. Opening and saving both pick it this way.
   const mainOf = list => [...list].filter(p => p.cues.length && !p.chase).sort((a, b) => b.cues.length - a.cues.length || (a.number ?? 0) - (b.number ?? 0))[0] || null;
+
+  // ---------- Part cues (delays by group) ----------
+  const TIME_KEYS = ["up", "down", "colour", "beam", "focus", "shape"];
+  const partNumber = name => { const m = /^Part (\d+)\/(\d+)\b/.exec(name || ""); return m ? [Number(m[1]), Number(m[2])] : null; };
+  // When a cue's fades are over, counted from when it starts.
+  const cueEnd = t => Math.max(...TIME_KEYS.map(k => (t[k] || 0) + (t[k + "Delay"] || 0)));
+  // Which cues (in order) are parts of the one before: "Part 2/4", "Part 3/4"…
+  // straight after it, each going with it. Gives [main, ...parts] for each.
+  function partRuns(cues) {
+    const runs = [];
+    let at = 0, of = 0;
+    for (const c of cues) {
+      const p = partNumber(c.name), run = runs[runs.length - 1];
+      if (run && p && c.trigger === 6 && p[0] > at && p[0] <= p[1] && (run.length === 1 || p[1] === of) && Math.floor(c.number + 1e-6) === Math.floor(run[0].number + 1e-6)) { run.push(c); [at, of] = p; }
+      else { runs.push([c]); at = 1; of = 0; }
+    }
+    return runs;
+  }
+  // Part cues back into the cue they belong to.
+  function joinParts(cues) {
+    const runs = partRuns([...cues].sort((a, b) => a.number - b.number));
+    if (runs.every(r => r.length === 1)) return cues;
+    return runs.map(([main, ...parts], r) => {
+      if (!parts.length) return main;
+      let start = 0, end = cueEnd(main);
+      main.parts = parts.map(p => {
+        start += p.wait; end = Math.max(end, start + cueEnd(p));
+        main.levels.push(...p.levels);
+        const times = Object.fromEntries(TIME_KEYS.flatMap(k => [[k, p[k]], [k + "Delay", p[k + "Delay"]]]));
+        return { delay: start, times, numbers: p.levels.map(l => l.number), indexes: p.levels.map(l => l.index) };
+      });
+      // The next cue waits on the last part: count from the whole cue instead.
+      const next = runs[r + 1]?.[0], last = parts[parts.length - 1];
+      if (next?.trigger === 6) next.wait += start;
+      else if (next?.trigger === 0) next.wait = Math.max(0, next.wait - (end - start - cueEnd(last)));
+      return main;
+    });
+  }
+  // …as Light Spark keeps them: delays by group, or cue parts for lights
+  // that don't use the cue's own delays.
+  function partTimes(c) {
+    if (!c.parts?.length) return {};
+    const partDelays = [], parts = [];
+    for (const p of c.parts) {
+      const near = (a, b) => Math.abs((a || 0) - (b || 0)) <= 50;
+      const sameDelays = TIME_KEYS.every(k => near(p.times[k + "Delay"], c[k + "Delay"]));
+      const sameTimes = TIME_KEYS.every(k => near(p.times[k], c[k]));
+      if (sameDelays) partDelays.push({ lights: p.numbers.join(" + "), delay: p.delay, ...(sameTimes ? {} : { time: p.times.up }) });
+      else parts.push({ number: parts.length + 2, name: "", lights: p.indexes.map(i => `zos-i${i}`), fade: p.times.up, delay: p.delay + p.times.upDelay });
+    }
+    return { ...(partDelays.length ? { partDelays } : {}), ...(parts.length ? { parts } : {}) };
+  }
 
   function read(buffer) {
     const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
@@ -605,7 +681,7 @@
         });
       }
       const chase = isChaseNode(pb);
-      playbacks.push({ number: int(one(pb, 1)), name: label, cues, chase, bpm: chase ? (int(one(pb, 0x27)) || 60000) / 1000 : null, shots: chase ? int(one(pb, 0x24)) ?? 0 : null });
+      playbacks.push({ number: int(one(pb, 1)), name: label, cues: chase ? cues : joinParts(cues), chase, bpm: chase ? (int(one(pb, 0x27)) || 60000) / 1000 : null, shots: chase ? int(one(pb, 0x24)) ?? 0 : null });
     }
     playbacks.sort((a, b) => (a.number ?? 0) - (b.number ?? 0));
     return { name, fixtures, types: [...types.values()], groups, palettes, paletteMap, fxPalettes, swatches, playbacks, damaged };
@@ -704,7 +780,7 @@
         }
         cues.push({
           name: c.name || `Cue ${c.number}`, number: c.number, fade: c.up, ...(c.upDelay ? { delay: c.upDelay } : {}),
-          ...cueTimes(c),
+          ...cueTimes(c), ...partTimes(c),
           follow: 0, followEnabled: false, mode: "track", fixtureStates: states, state: {}, globalState: {},
           effects: cueEffects, zosTrigger: c.trigger
         });
@@ -1006,6 +1082,17 @@
       return base;
     }
     return null;
+  }
+
+  // A show opened from the desk before Light Spark kept the lights' colour
+  // temperatures: get them from the FLX file saved inside it.
+  function fillTemperatures() {
+    const missing = Object.entries(window.State?.current?.__lxCustomFixtures || {}).filter(([, d]) => d?.fromZerOS && typeof d.map?.cto === "number" && !Array.isArray(d.temperatures));
+    if (!missing.length || !loadBase()) return;
+    try {
+      const types = new Map(read(base.bytes).types.map(t => [definitionFor(t).key, t]));
+      for (const [key, d] of missing) { const t = types.get(key); if (t) d.temperatures = temperaturesOf(t); }
+    } catch (e) { say(`Couldn't read the lights' colour temperatures from the FLX file: ${e.message}`, "warn"); }
   }
 
   // Light Spark's show written into the base show's records.
@@ -1581,6 +1668,26 @@
     let fxChanged = 0;
 
     const baseByNumber = new Map(kidsOf(list).map(c => [int(one(c, 1)) ?? 0, c]));
+    // Part cues from an earlier save go back into their cue first (and are
+    // split off again below), so saving twice gives the same cues.
+    const baseParts = new Map(); // cue (hundredths) → its part cues
+    for (const [main, ...parts] of partRuns([...baseByNumber].sort((a, b) => a[0] - b[0]).map(([key, node]) => ({ key, node, number: key / 100, name: text(one(node, 2)), trigger: int(one(node, 3)) ?? 1 })))) {
+      if (!parts.length) continue;
+      const whole = clone(main.node), h = holderOf(whole);
+      if (!h) continue;
+      for (const p of parts) {
+        for (const e of entriesOf(holderOf(p.node))) {
+          const idx = int(one(e, 1)) ?? 0, there = entriesOf(h).find(k => (int(one(k, 1)) ?? 0) === idx);
+          if (!there) { h.kids.push(clone(e)); continue; }
+          const pg = one(there, 0, { kind: 0x11 });
+          for (const r of kidsOf(one(e, 0, { kind: 0x11 }))) { pg.kids = pg.kids.filter(k => k.open || paramOf(k) !== paramOf(r)); pg.kids.push(clone(r)); }
+        }
+        baseByNumber.delete(p.key);
+      }
+      h.kids = [{ open: true }, ...entriesOf(h).sort((a, b) => (int(one(a, 1)) ?? 0) - (int(one(b, 1)) ?? 0))];
+      baseByNumber.set(main.key, whole);
+      baseParts.set(main.key, parts.map(p => p.node));
+    }
     const lsCues = (S.cues || []).map((cue, i) => ({ cue, i })).filter(x => x.cue)
       .map(x => ({ ...x, number: Number(window.cueLabel ? window.cueLabel(x.i) : x.i + 1) || x.i + 1 }))
       .sort((a, b) => a.number - b.number);
@@ -1600,6 +1707,75 @@
     const lsOutput = new Map(); // cue (hundredths) → Light Spark's DMX for it
     const lightsChanged = new Set();
     const newCues = [];
+    const splitWant = new Map(), noRoom = [], lateFollows = []; // delays by group: what was split, what couldn't be
+    let before = null; // the cue before's parts: { start, wait } to take off this one's wait
+    // The lights in a cue with a delay or time of their own, those that share
+    // one together: [{ delay, time, own, lights: Set of desk lights }].
+    function delayGroups(cue) {
+      const each = new Map();
+      for (const pd of Array.isArray(cue.partDelays) ? cue.partDelays : []) {
+        const own = pd?.time != null && pd.time !== "" && Number.isFinite(Number(pd.time));
+        for (const id of window.partDelayFixtureIds?.(pd) || []) each.set(String(id), { delay: Math.max(0, Number(pd.delay) || 0), time: own ? Math.max(0, Number(pd.time)) : null, own: false });
+      }
+      for (const p of Array.isArray(cue.parts) ? cue.parts : []) for (const id of p?.lights || []) each.set(String(id), { delay: Math.max(0, Number(p.delay) || 0), time: Math.max(0, Number(p.fade ?? cue.fade) || 0), own: true });
+      const groups = new Map();
+      for (const [id, g] of each) {
+        const d = lsOfDesk.get(id); if (!d) continue;
+        if (!g.own && !g.delay && g.time == null) continue;
+        const key = `${g.own}|${Math.round(g.delay)}|${g.time}`;
+        if (!groups.has(key)) groups.set(key, { ...g, delay: Math.round(g.delay), lights: new Set() });
+        groups.get(key).lights.add(d.index ?? 0);
+      }
+      return [...groups.values()].sort((a, b) => a.delay - b.delay || (a.time ?? 0) - (b.time ?? 0));
+    }
+    const FIELD_OF = { up: 0xa, upDelay: 0x6, down: 0x1c, downDelay: 0x1d, colour: 0xb, colourDelay: 0x7, beam: 0xc, beamDelay: 0x8, focus: 0xd, focusDelay: 0x9, shape: 0x22, shapeDelay: 0x23 };
+    const timesOf = c => Object.fromEntries(Object.entries(FIELD_OF).map(([k, f]) => [k, int(one(c, f)) ?? 0]));
+    function setName(c, name) {
+      c.kids = c.kids.filter(k => k.open || k.kids || k.field !== 2);
+      const like = kidsOf(c).find(k => k.value && k.field === 1);
+      c.kids.splice(c.kids.indexOf(like) + 1, 0, { field: 2, kind: like?.kind ?? 0x11, section: like?.section ?? 0x51, raw: 0, value: new TextEncoder().encode(name) });
+    }
+    // Take the lights with their own delay out of a finished cue, into part
+    // cues that go with it. The levels stay exactly as they were written.
+    function splitParts(c, cue, key, number) {
+      const h = holderOf(c), nextKey = Math.round((lsCues[lsCues.findIndex(x => Math.round(x.number * 100) === key) + 1]?.number ?? 1000) * 100);
+      // (The desk keeps some lights in a cue with nothing set: those need no part.)
+      const does = e => kidsOf(one(e, 0, { kind: 0x11 })).some(r => recordValue(r, int(one(e, 1)) ?? 0, paletteMap).value != null || kidsOf(r).some(k => k.field === 0x20));
+      const has = g => entriesOf(h).some(e => g.lights.has(int(one(e, 1)) ?? 0) && does(e));
+      let groups = h ? delayGroups(cue).filter(has) : [];
+      if (!groups.length) return [];
+      // Every light that changes has its own time: the first of them is the cue itself.
+      const mine = i => groups.some(g => g.lights.has(i));
+      const first = groups[0];
+      if (!first.own && !first.delay && groups.every(g => !g.own && g.time != null) && entriesOf(h).every(e => mine(int(one(e, 1)) ?? 0))) {
+        for (const k of TIME_KEYS) setLeaf(c, FIELD_OF[k], Math.round(first.time));
+        groups = groups.slice(1);
+      }
+      if (!groups.length) return [];
+      const whole = Math.floor(key / 100) * 100 + 100; // parts stay inside their whole number
+      if (key + groups.length >= Math.min(nextKey, whole)) { noRoom.push(number); return []; }
+      const base = timesOf(c), old = baseParts.get(key) || [];
+      let was = 0;
+      const nodes = groups.map((g, k) => {
+        const node = clone(old[k] || proto), ph = holderOf(node);
+        setInt(node, 1, key + k + 1);
+        setName(node, `Part ${k + 2}/${groups.length + 1} ${String(cue.name || "").replace(/[^\x20-\x7e]/g, "").trim()}`.trim().slice(0, 31));
+        for (const t of TIME_KEYS) {
+          setLeaf(node, FIELD_OF[t], Math.round(g.time ?? base[t]));
+          setLeaf(node, FIELD_OF[t + "Delay"], g.own ? 0 : base[t + "Delay"]);
+        }
+        setLeaf(node, 3, 6);
+        setLeaf(node, 4, g.delay - was); was = g.delay;
+        const goes = e => g.lights.has(int(one(e, 1)) ?? 0);
+        ph.kids = [{ open: true }, ...entriesOf(h).filter(goes)];
+        h.kids = h.kids.filter(e => e.open || !e.kids || !goes(e));
+        return { number: (key + k + 1) / 100, node };
+      });
+      const ends = nodes.map((n, k) => groups[k].delay + cueEnd(timesOf(n.node)));
+      before = { start: was, wait: Math.max(cueEnd(base), ...ends) - ends[ends.length - 1] };
+      splitWant.set(key, groups);
+      return nodes;
+    }
     for (const { cue, i, number } of lsCues) {
       const key = Math.round(number * 100);
       const baseCue = baseByNumber.get(key);
@@ -1626,7 +1802,11 @@
       // Trigger: this cue goes by itself when the one before follows on.
       const prev = lsCues[lsCues.indexOf(lsCues.find(x => x.i === i)) - 1]?.cue;
       const trig = prev?.followEnabled === true ? (prev.followMode === "go" ? 6 : 0) : 1;
-      const waitMs = trig === 1 ? 0 : Math.round(Math.max(0, Number(prev.follow) || 0) * 1000);
+      // The desk counts from the cue just before, so from the last part cue if that one was split.
+      const follow = Math.max(0, Number(prev?.follow) || 0) * 1000 + (before ? (trig === 6 ? -before.start : before.wait) : 0);
+      if (trig === 6 && follow < -50) lateFollows.push(number);
+      const waitMs = trig === 1 ? 0 : Math.round(Math.max(0, follow));
+      before = null;
       if ((int(one(c, 3)) ?? 1) !== trig) setLeaf(c, 3, trig);
       if (trig === 1) c.kids = c.kids.filter(k => k.open || k.kids || k.field !== 4);
       else if ((int(one(c, 4)) ?? 0) !== waitMs) setLeaf(c, 4, waitMs);
@@ -1665,7 +1845,7 @@
       }
       applyCue(state, c);
       applyFx(fxState, c);
-      newCues.push({ number, node: c });
+      newCues.push({ number, node: c }, ...splitParts(c, cue, key, number));
     }
     const removed = [...baseByNumber.keys()].filter(k => !lsCues.some(x => Math.round(x.number * 100) === k)).length;
     // The desk writes cues last-first.
@@ -1871,6 +2051,12 @@
       const want = nameFor(x.cue, x.number);
       if ((cues2[k]?.name || "") !== want && problems.length < 6) problems.push(`cue ${x.number} would be called “${cues2[k]?.name || ""}” on the desk, “${want}” here`);
     });
+    // Each split cue: its lights start when Light Spark starts them.
+    for (const c2 of cues2) {
+      const want = splitWant.get(Math.round(c2.number * 100)) || [], got = c2.parts || [];
+      const same = want.length === got.length && want.every((g, k) => Math.abs(got[k].delay - g.delay) <= 1 && (g.time == null || Math.abs(got[k].times.up - g.time) <= 1) && got[k].indexes.length && got[k].indexes.every(x => g.lights.has(x)));
+      if (!same && problems.length < 6) problems.push(`cue ${c2.number}: its delays by group wouldn't be right on the desk`);
+    }
     for (const [d, ls] of pair) {
       const f2 = byIndex2.get(d.index ?? 0);
       if (!f2 || f2.addr !== Number(ls.addr) || f2.uni !== uniOf(ls)) problems.push(`light ${ls.fixtureNumber} would be at ${f2 ? `${f2.uni}/${f2.addr}` : "nowhere"} on the desk, ${uniOf(ls)}/${ls.addr} here`);
@@ -1929,7 +2115,7 @@
     if (FLX_CHASES) for (const [n] of chaseNodes) if (chaseNumbers.has(n) && !chaseAssign.some(a => a.number === n) && chases2.has(n)) problems.push(`a deleted chase would still be on the desk`);
     if (problems.length) throw new Error(`self-check failed, so nothing was saved: ${problems.join("; ")}`);
 
-    return { bytes, name, palStrips, fxAssign, fxPalAdded, fxPalChanged, fxPalRemoved, fxSkipped, palettesNowFx: fxPalWant.map(f => `64:${f.id}`), fxSubstituted: [...fxSubstituted].map(([a, b]) => `${a} → ${b}`), chaseAssign, chasesNow: chaseAssign.map(a => a.number), chasesKept, chasesWritten, chasesRemoved, fxChanged, unsupportedFx: [...unsupportedFx], palettesNow: palWant.map(p => `${p.kind}:${p.id}`), palAdded, palChanged, palRemoved, groupsChanged: false, groupsAdded, groupsEdited: groupsChanged, groupsRemoved, renamed, newLights, cues: newCues.length, lights: fixturesForCue.length, moved, missing, renumbered, unpatched, clashes: [], changed, named, lightsChanged: lightsChanged.size, kept, added, removed, notMoved, numberClash, checked: true };
+    return { bytes, name, palStrips, fxAssign, fxPalAdded, fxPalChanged, fxPalRemoved, fxSkipped, palettesNowFx: fxPalWant.map(f => `64:${f.id}`), fxSubstituted: [...fxSubstituted].map(([a, b]) => `${a} → ${b}`), chaseAssign, chasesNow: chaseAssign.map(a => a.number), chasesKept, chasesWritten, chasesRemoved, fxChanged, unsupportedFx: [...unsupportedFx], palettesNow: palWant.map(p => `${p.kind}:${p.id}`), palAdded, palChanged, palRemoved, groupsChanged: false, groupsAdded, groupsEdited: groupsChanged, groupsRemoved, renamed, newLights, cues: lsCues.length, splitCues: [...splitWant].map(([key, g]) => ({ number: key / 100, parts: g.length })), noRoom, lateFollows, lights: fixturesForCue.length, moved, missing, renumbered, unpatched, clashes: [], changed, named, lightsChanged: lightsChanged.size, kept, added, removed, notMoved, numberClash, checked: true };
   }
 
   function download(bytes, file) {
@@ -1952,6 +2138,12 @@
     if (r.numberClash?.length) say(`Fixture number${r.numberClash.length === 1 ? "" : "s"} ${r.numberClash.slice(0, 8).join(", ")} ${r.numberClash.length === 1 ? "is" : "are"} used by two lights in Light Spark, so ${r.numberClash.length === 1 ? "that one wasn't" : "those weren't"} changed on the desk — every other number was`, "warn");
     if (r.notMoved?.length) say(`Light${r.notMoved.length === 1 ? "" : "s"} ${r.notMoved.slice(0, 12).join(", ")} kept ${r.notMoved.length === 1 ? "its" : "their"} desk address — the Light Spark fixture has a different number of channels`, "warn");
     const extra = [r.newLights?.length ? `${r.newLights.length} new light${r.newLights.length === 1 ? "" : "s"} (${r.newLights.slice(0, 8).join(", ")})` : "", r.renamed ? `${r.renamed} light name${r.renamed === 1 ? "" : "s"}` : "", r.groupsAdded ? `${r.groupsAdded} new group${r.groupsAdded === 1 ? "" : "s"}` : "", r.groupsEdited ? `${r.groupsEdited} group${r.groupsEdited === 1 ? "" : "s"} changed` : "", r.groupsRemoved ? `${r.groupsRemoved} group${r.groupsRemoved === 1 ? "" : "s"} deleted` : "", r.palAdded ? `${r.palAdded} new palette${r.palAdded === 1 ? "" : "s"}` : "", r.palChanged ? `${r.palChanged} palette change${r.palChanged === 1 ? "" : "s"}` : "", r.palRemoved ? `${r.palRemoved} palette${r.palRemoved === 1 ? "" : "s"} deleted` : "", r.fxChanged ? `${r.fxChanged} effect change${r.fxChanged === 1 ? "" : "s"} in cues` : "", r.fxPalAdded ? `${r.fxPalAdded} new effect${r.fxPalAdded === 1 ? "" : "s"} from the Effects page` : "", r.fxPalChanged ? `${r.fxPalChanged} effect${r.fxPalChanged === 1 ? "" : "s"} changed` : "", r.fxPalRemoved ? `${r.fxPalRemoved} effect${r.fxPalRemoved === 1 ? "" : "s"} deleted` : "", r.chasesWritten ? `${r.chasesWritten} chase${r.chasesWritten === 1 ? "" : "s"} (playback${r.chasesWritten === 1 ? "" : "s"} ${(r.chaseAssign || []).filter(x => !x.kept).map(x => x.number).join(", ")})` : "", r.chasesRemoved ? `${r.chasesRemoved} chase${r.chasesRemoved === 1 ? "" : "s"} deleted` : ""].filter(Boolean);
+    if (r.splitCues?.length) {
+      const list = r.splitCues.slice(0, 8).map(x => x.number).join(", ") + (r.splitCues.length > 8 ? "…" : "");
+      say(`Delays by group: cue${r.splitCues.length === 1 ? "" : "s"} ${list} ${r.splitCues.length === 1 ? "has" : "have"} part cues on the desk (${r.splitCues[0].number}, then ${(r.splitCues[0].number + 0.01).toFixed(2)}…). Press GO once and they all run by themselves`, "ok");
+    }
+    if (r.noRoom?.length) say(`Cue${r.noRoom.length === 1 ? "" : "s"} ${r.noRoom.slice(0, 8).join(", ")} kept no delays by group: the desk needs a free cue number after ${r.noRoom.length === 1 ? "it" : "each"} for every group, and the next cue is too close. All its lights go together`, "warn");
+    if (r.lateFollows?.length) say(`Cue${r.lateFollows.length === 1 ? "" : "s"} ${r.lateFollows.slice(0, 8).join(", ")} will start a little late on the desk: the cue before is still starting its last group when it should go`, "warn");
     if (r.unsupportedFx?.length) say(`The desk show has no effect like ${r.unsupportedFx.slice(0, 4).map(n => `“${n}”`).join(", ")}, so ${r.unsupportedFx.length === 1 ? "it wasn't" : "those weren't"} saved into the FLX file`, "warn");
     if (extra.length) say(`Also saved: ${extra.join(", ")}`, "ok");
     if (r.palAdded + r.palChanged > (r.palStrips || 0) && r.palStrips != null) say(`${r.palStrips} of the new or changed colour palettes show the desk's colour strip. The others work the same but show no strip: the desk only draws one when a palette matches its own colour picker, and Light Spark can only match it for RGB and RGBW lights or the desk's own colours`, "info");
@@ -2075,5 +2267,5 @@
     return false;
   }
 
-  window.LXZos = { lzw, lzwEncode, unpack, parse, read, toShow, serialize, writeData, pack, build, open: choose, openFile, openBytes, save, saveAs, command, base: loadBase, isOpen: () => Boolean(openPath), path: () => openPath, detach: () => { openPath = ""; } };
+  window.LXZos = { joinParts, partTimes, fillTemperatures, lzw, lzwEncode, unpack, parse, read, toShow, serialize, writeData, pack, build, open: choose, openFile, openBytes, save, saveAs, command, base: loadBase, isOpen: () => Boolean(openPath), path: () => openPath, detach: () => { openPath = ""; } };
 })();

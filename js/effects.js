@@ -187,6 +187,14 @@ function fxLoop(now) {
   State.effectFrame = null;
   const running = State.effects.filter(e => typeof e.render === "function");
   if (!running.length) return;
+  // Frozen (js/playback-master.js): their clocks wait, so they carry on from here.
+  const gap = Math.max(0, now - (fxLoop.last ?? now));
+  fxLoop.last = now;
+  if (window.LXPace?.frozen()) {
+    for (const e of running) e.started += gap;
+    State.effectFrame = LXClock.frame(fxLoop);
+    return;
+  }
   for (const e of running) {
     const fixtures = e.fixtures.filter(f => e.ids.has(fxGetFixtureId(f)));
     fxRunning = e;
@@ -197,7 +205,7 @@ function fxLoop(now) {
   fxUpdateOutput();
   State.effectFrame = LXClock.frame(fxLoop);
 }
-function fxEnsureLoop() { if (State.effectFrame === null) State.effectFrame = LXClock.frame(fxLoop); }
+function fxEnsureLoop() { if (State.effectFrame === null) fxLoop.last = undefined; if (State.effectFrame === null) State.effectFrame = LXClock.frame(fxLoop); }
 
 // Put an effect's lights back as they were before it (or as the live cue
 // has them, if a GO happened meanwhile), with a short fade.

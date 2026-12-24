@@ -943,6 +943,8 @@
       for (const row of group.rows) {
         if (row.type === "single") {
           if (isColourMixingGroup && showCMYWheel && ["cyan", "magenta", "yellow"].includes(row.key)) continue;
+          // Lights with named colour temperatures get buttons instead (renderTemperatures).
+          if (row.key === "cto" && fixtures.every(f => temperaturesOf(f).length || typeof getDefinition(f)?.map?.cto !== "number")) continue;
           if (hasKey(row.key)) resolvedRows.push(row);
           continue;
         }
@@ -1042,6 +1044,7 @@
       renderManualBarnDoors(containers.beam, lights);
     }
     renderWheelSlots(containers.colour, fixtures);
+    renderTemperatures(containers.colour, fixtures);
 
     for (const key of activeKeys) {
       const fixture = fixtures.find(f => typeof getDefinition(f)?.map?.[key] === "number");
@@ -1116,6 +1119,52 @@
       });
       container.prepend(card);
     }
+    installSlotStyles();
+  }
+
+  // Colour temperature, as on the desk: the whites the light makes itself
+  // (2700K, 3000K…). One of these takes over from the colour, until Off.
+  const temperaturesOf = fixture => { const d = getDefinition(fixture); return typeof d?.map?.cto === "number" && Array.isArray(d.temperatures) ? d.temperatures : []; };
+  const temperatureNow = fixture => { const v = Number(getState(fixture)?.cto) || 0; return temperaturesOf(fixture).find(t => v >= t.min && v <= t.max)?.kelvin || 0; };
+  function renderTemperatures(container, fixtures) {
+    const lights = fixtures.filter(f => temperaturesOf(f).length);
+    if (!lights.length) return;
+    const now = new Set(lights.map(temperatureNow));
+    const card = document.createElement("div");
+    card.className = "control-group parameter-card temperature-card";
+    card.innerHTML = `<div class="dynamic-group-heading">Colour temperature</div><div class="dynamic-group-note">White light, from warm to cold. It takes over from the colour you picked, until you press Off.</div><div class="wheel-slots"></div>`;
+    const box = card.querySelector(".wheel-slots");
+    for (const kelvin of [0, ...[...new Set(lights.flatMap(f => temperaturesOf(f).map(t => t.kelvin)))].sort((a, b) => a - b)]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "wheel-slot";
+      button.dataset.kelvin = kelvin;
+      button.classList.toggle("on", now.size === 1 && now.has(kelvin));
+      // Warm orange-white to cold blue-white: a guide for the eye, stronger than life.
+      const cold = Math.max(0, Math.min(1, (kelvin - 2700) / 5300)), mix = (a, b) => Math.round(a + (b - a) * cold);
+      button.style.setProperty("--slot", kelvin ? `rgb(${mix(255, 190)},${mix(190, 215)},${mix(110, 255)})` : "transparent");
+      button.innerHTML = `<span class="wheel-slot-chip"></span><span>${kelvin ? `${kelvin}K` : "Off"}</span>`;
+      button.addEventListener("click", () => {
+        const set = getSelectedFixtures().filter(f => temperaturesOf(f).length);
+        for (const f of set) {
+          const state = getState(f), step = temperaturesOf(f).find(t => t.kelvin === kelvin);
+          if (!state || (kelvin && !step)) continue;
+          state.cto = step ? step.dmx : 0;
+          window.State.fixtureStates.set(f.id, state);
+        }
+        window.LXFixtureInfo?.act?.("deck", "Control Deck", `Colour temperature: ${kelvin ? `${kelvin}K` : "Off"}`, 1500, set.map(f => f.id));
+        window.updateDMX?.();
+        window.sendToVisualizer?.();
+        window.log?.(`Colour temperature ${kelvin ? `${kelvin}K` : "off"} on ${set.length} light${set.length === 1 ? "" : "s"}`, "ok");
+        renderDynamicControls();
+      });
+      box.appendChild(button);
+    }
+    container.prepend(card);
+    installSlotStyles();
+  }
+
+  function installSlotStyles() {
     if (!document.getElementById("wheelSlotStyles")) {
       const st = document.createElement("style");
       st.id = "wheelSlotStyles";

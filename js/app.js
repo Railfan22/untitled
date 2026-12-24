@@ -867,18 +867,7 @@ document.addEventListener("DOMContentLoaded", () => {
      GROUP
   ========================================================== */
 
-  $("btnNewGroup")?.addEventListener("click", () => {
-    const nums = Object.keys(Groups || {})
-      .map(Number)
-      .filter(Number.isFinite);
-
-    const number = nums.length
-      ? Math.max(...nums) + 1
-      : 1;
-
-    parseCommand?.(`group ${number} = 1 thru 10`);
-    $("cmdInput")?.focus();
-  });
+  $("btnNewGroup")?.addEventListener("click", () => LXGroups.ask());
 
   // The Cue Inspector page is js/cue-inspector.js.
 

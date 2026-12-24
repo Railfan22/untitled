@@ -177,7 +177,12 @@ export function decodeColour(def, read, name = "") {
     const kelvin = kWarm + ((read.raw("cct") - 1) / 254) * (kCool - kWarm);
     result.rgb = hasEmitters ? tint(result.rgb, kelvinToRgb(kelvin).map(v => 0.5 + v / 2)) : kelvinToRgb(kelvin);
   }
-  if (has("cto")) result.rgb = tint(result.rgb, kelvinToRgb(5600 - level("cto") * 2400));
+  if (has("cto") && def.temperatures?.length) {
+    // A light that makes whites itself (Performer Profile 650: 2700-8000K):
+    // picking one takes over from the colour mix.
+    const value = read.raw("cto"), white = def.temperatures.find(t => value >= t.min && value <= t.max);
+    if (white) { result.rgb = kelvinToRgb(white.kelvin); if (result.carriesLevel) result.level = 1; }
+  } else if (has("cto")) result.rgb = tint(result.rgb, kelvinToRgb(5600 - level("cto") * 2400));
   for (const key of MACRO_KEYS) {
     const value = read.raw(key);
     if (value != null && value > 10) {

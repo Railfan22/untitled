@@ -11,6 +11,7 @@ const files = [
   ...fs.readdirSync(root).filter(f => f.endsWith(".js")),
   "scripts/after-pack-mac.js", "scripts/check-syntax.js",
   ...fs.readdirSync(path.join(root, "js")).filter(f => f.endsWith(".js")).map(f => `js/${f}`),
+  "lock/lock.js", "lock/preload.js",
   // A mistake in these would leave the tests hanging on an error window.
   ...["tests/output", "tests/output/page"].flatMap(dir => fs.readdirSync(path.join(root, dir)).filter(f => /\.c?js$/.test(f)).map(f => `${dir}/${f}`))
 ].filter(f => fs.existsSync(path.join(root, f)));

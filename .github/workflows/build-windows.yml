@@ -34,12 +34,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Every build gets its own version (1.0.<number of commits>), so a
+      # Every build gets its own version (2.0.<number of commits>), so a
       # running Light Spark can tell a newer one is out. Mac and Windows
       # builds of the same commit get the same number.
       - name: Set version
         shell: bash
-        run: npm version "1.0.$(git rev-list --count HEAD)" --no-git-tag-version --allow-same-version
+        run: npm version "2.0.$(git rev-list --count HEAD)" --no-git-tag-version --allow-same-version
 
       # A failed test stops here, so a broken build never reaches the release.
       - name: Test

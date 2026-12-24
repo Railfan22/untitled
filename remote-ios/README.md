@@ -10,7 +10,7 @@ console's remote server directly:
     (cues, live/next cue, groups, palettes, chases, fixtures, levels, log)
   - the phone sends commands: `go`, `back`, `cue`, `blackout`, `intensity`,
     `colour`, `colourName`, `strobe`, `master`, `select`, `group`, `palette`,
-    `chase`, `stopChase`, `record`, `cmd` (any command-line text)
+    `chase`, `stopChase`, `record`, `unlock`, `cmd` (any command-line text)
 
 
 ## Screens
@@ -27,6 +27,8 @@ and works like Apple's own apps, in light or dark mode.
 - **Colour**: intensity, colour swatches and a colour picker, strobe, grand master
 - **Move**: pan and tilt for the selected moving lights: drag on the pad, Fine for small
   careful moves, arrows to nudge, Home to centre them
+- **Locked**: while Light Spark is locked a bar says so and everything but Go, Back and
+  Blackout is greyed out. Unlock asks for Face ID, Touch ID or the iPhone's passcode first
 - **More**: palettes, chases, record a cue, the command line, Kill Cue List / Kill
   Everything, and the connection
 

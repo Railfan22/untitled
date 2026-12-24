@@ -29,7 +29,24 @@
     "sound-light",        // sound, listen, party, dj, os2l, serato, link
     "show-control",       // timecode / tc, MSC
     "effect-chase",       // new effect, run effect N, run chase N
+    "playback-master",    // rate 150, freeze, times off, learn alerts, cue 5 allfade
+    "show-edit",          // undo show, record only cue 5
+    "effect-builder",     // effect builder
+    "patch-tools",        // dmx, check address, note 5, export patch
+    "faders",             // fader 3 at 80 time 5
+    "rig",                // rig 5 flip pan / curve / preheat, lamp on
+    "gels",               // lee 201, rosco 02, gels
+    "cue-parts",          // cue 5 part 2 …, record cue 5 part 2
+    "cue-photos",         // photo, photo cue 5
+    "manual-fade",        // manual
+    "show-lock",          // lock, unlock
+    "timed-events",       // at 18:30 macro 1, events
+    "pixels",             // pixels 1 go
+    "osc",                // osc /go
+    "other-shows",        // compare show, import show
+    "select-tools",       // odd, every 3, query, red thru blue, warmer, staging, cue 5 delay 0 thru 3
     "tools",              // other cue lists, blind 5, presets, macros, park, spots
+    "groups",             // group Front = 1 thru 6, record / rename / delete group, add 7 to Front
     "command-line",       // undo/redo, selections and levels, sneak, info, help, focus…
     "fast-programming",   // fans, copy light, highlight, effects by type
     "visualizer-link",    // curtain open/close

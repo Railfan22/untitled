@@ -13,6 +13,7 @@ import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { KINDS, KIND_GROUPS, MATERIALS, PICTURE_KINDS, defaultVenue, itemMatrix, makeItem, newId, normaliseVenue } from "./venue.js";
 import { hangsOn, modelUnit, STAGE, STAGE_TOP } from "./theatre.js";
 import { hangLines } from "./venue.js";
+import { tapeFields } from "./tape.js";
 import { listSources, liveStatus, openScreenSettings, retryLive } from "./live-video.js";
 
 const MAX_MODEL_BYTES = 25 * 1024 * 1024;
@@ -270,7 +271,7 @@ export function createBuilder(ctx) {
     return moved;
   }
 
-  function addItem(kind) {
+  function addItem(kind, extra = null) {
     if (kind === "model") { fileInput.value = ""; fileInput.click(); return; }
     const target = ctx.controls.target;
     const onStage = target.z < 0 && target.z > -STAGE.depth && Math.abs(target.x) < STAGE.width / 2;
@@ -293,11 +294,12 @@ export function createBuilder(ctx) {
       const bars = venue().items.filter(i => (i.kind === "bar" || i.kind === "truss") && i.z < 0);
       place.z = bars.length ? round(Math.max(-STAGE.depth + 0.5, Math.min(...bars.map(i => i.z)) - 1.3), 2) : -1.2;
     }
+    if (kind === "tape") Object.assign(place, { x: 0, y: round(STAGE_TOP + 2.4, 2), z: -1.5 }, extra || tapeFields(venue().items));
     const fresh = makeItem(kind, place);
     // Numbered names: "LX 4", "Flat 2"…
     const same = venue().items.filter(i => i.kind === kind).length;
     if (kind === "bar") fresh.name = `LX ${venue().items.filter(i => i.kind === "bar" && /^LX \d+/.test(i.name)).length + 1}`;
-    else if (same) fresh.name = `${fresh.name} ${same + 1}`;
+    else if (same && kind !== "tape") fresh.name = `${fresh.name} ${same + 1}`;
     selectedId = fresh.id;
     change(next => { next.items.push(fresh); return [fresh.id]; });
   }
@@ -625,6 +627,16 @@ export function createBuilder(ctx) {
 
   return {
     toggle,
+    // From the console's Pixels page: this map's LED tape, put on the stage.
+    addTape(number) {
+      const there = venue().items.find(i => i.kind === "tape" && i.map === Number(number));
+      if (there) return `Pixels ${number} is already on the stage${there.hidden ? ", but hidden" : ""}. Press Build to move it`;
+      const fields = tapeFields(venue().items, number);
+      if (!fields) return `There's no LED tape on pixels ${number}`;
+      addItem("tape", fields);
+      if (!active) { selectedId = null; attach(); }
+      return `LED tape for pixels ${number} is on the stage. Press Build to move or resize it`;
+    },
     get active() { return active; },
     pointerDown,
     keyDown,

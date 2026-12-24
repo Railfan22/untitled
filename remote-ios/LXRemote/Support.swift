@@ -82,6 +82,8 @@ struct ConnectionStatus: View {
                 .foregroundColor(.secondary)
                 .lineLimit(1)
         }
+        // Without this the bar squeezes the name to "T…".
+        .fixedSize()
     }
 }
 

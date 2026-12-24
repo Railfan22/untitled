@@ -11,7 +11,9 @@ struct FoundConsole: Identifiable, Hashable {
         if let open = name.range(of: "("), let close = name.range(of: ")", options: .backwards), open.upperBound <= close.lowerBound {
             name = String(name[open.upperBound..<close.lowerBound])
         }
-        name = name.replacingOccurrences(of: ".local", with: "").replacingOccurrences(of: "-", with: " ")
+        // Bonjour names can't hold a dot, so ".local" arrives as "-local".
+        for ending in [".local", "-local"] where name.hasSuffix(ending) { name.removeLast(ending.count) }
+        name = name.replacingOccurrences(of: "-", with: " ")
         return name.isEmpty ? id : name
     }
 }

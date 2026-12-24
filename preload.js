@@ -99,6 +99,19 @@ try {
   console.error('[SHOW DEBUG] FAILED to expose LXShowFiles bridge:', error);
 }
 
+// The lock screen (lock-screen.js). There's no unlock here on purpose.
+try {
+  contextBridge.exposeInMainWorld('LXLockScreen', {
+    state: () => ipcRenderer.invoke('lx-lock-state'),
+    lock: options => ipcRenderer.invoke('lx-lock-on', options),
+    choosePicture: () => ipcRenderer.invoke('lx-lock-picture', 'choose'),
+    clearPicture: () => ipcRenderer.invoke('lx-lock-picture', 'clear'),
+    on: fn => { ipcRenderer.on('lx-lock-screen', (_e, locked) => fn(Boolean(locked))); }
+  });
+} catch (error) {
+  console.error('[LOCK] could not expose the lock screen:', error);
+}
+
 // App menu: quit, the quit question, and the version for About.
 try {
   let version = '';
@@ -235,6 +248,8 @@ try {
     onCommand: cb => { ipcRenderer.on('lx-desk-command', (_e, msg) => cb(msg)); },
     onInfo: cb => { ipcRenderer.on('lx-desk-info', (_e, info) => cb(info)); }
   });
+  contextBridge.exposeInMainWorld('LXOscOut', { send: message => ipcRenderer.invoke('lx-osc-send', message), text: message => ipcRenderer.invoke('lx-text-send', message) });
+  contextBridge.exposeInMainWorld('LXMedia', { choose: () => ipcRenderer.invoke('lx-media-choose'), read: filePath => ipcRenderer.invoke('lx-media-read', filePath) });
   contextBridge.exposeInMainWorld('LXOs2l', {
     start: () => ipcRenderer.invoke('lx-os2l-start'),
     stop: () => ipcRenderer.invoke('lx-os2l-stop'),

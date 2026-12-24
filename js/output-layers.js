@@ -42,8 +42,12 @@
       return copy;
     };
     const has = id => states.has(id);
+    // Staging first (js/select-tools.js): what the audience sees while you try something.
+    try { window.LXSelect?.stagingLayer(id => has(id) && edit(id), mix); } catch (e) { console.warn("[LAYERS] staging", e); }
     try { window.LXFaders?.lookLayer?.(id => has(id) && edit(id), id => (out || states).get(id), mix); } catch (e) { console.warn("[LAYERS] faders", e); }
     try { window.LXCueLists?.layer(id => has(id) && edit(id), mix); } catch (e) { console.warn("[LAYERS] cue lists", e); }
+    try { window.LXPixels?.layer(id => has(id) && edit(id)); } catch (e) { console.warn("[LAYERS] pixels", e); }
+    try { window.LXSelect?.flashLayer(id => has(id) && edit(id)); } catch (e) { console.warn("[LAYERS] flash", e); }
     for (const p of parkedList()) if (p.key && has(p.id)) edit(p.id)[p.key] = p.value;
     return out || states;
   }

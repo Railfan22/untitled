@@ -558,7 +558,7 @@
       case "record": return recordCue();
       case "sel-all": return cmd("select all");
       case "sel-none": return cmd("select none");
-      case "group-new": return window.LXAsk?.("New group", [{ key: "name", label: "Name", value: "" }], { ok: "Make Group" }).then(a => a?.name && cmd(`group = ${a.name}`));
+      case "group-new": return window.LXGroups.ask();
       case "palette-new": return window.LXAsk?.("New palette", [{ key: "name", label: "Name", value: "" }], { ok: "Save Palette" }).then(a => a?.name && cmd(`record palette ${a.name}`));
       case "fx-stop": return cmd("kill effects");
       case "fx-editor": return legacyPage("effects", "Effect Editor");

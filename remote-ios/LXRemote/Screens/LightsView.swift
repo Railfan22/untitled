@@ -67,6 +67,7 @@ struct LightsView: View {
             }
             .listStyle(.insetGrouped)
             .searchable(text: $search, prompt: "Find a light")
+            .offWhileLocked()
             .navigationTitle("Lights")
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {

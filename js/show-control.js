@@ -172,6 +172,13 @@
     if (!port) return false;
     try { port.send(encodeMsc(command, cue, pref("mscOutDevice", "1"))); return true; } catch (e) { say(`MSC out failed: ${e.message}`, "warn"); return false; }
   }
+  // Any MIDI message, on the output MSC uses. Returns that output's name, or "".
+  async function sendRaw(bytes) {
+    if (!access) await startMidi();
+    const outs = access ? [...access.outputs.values()] : [], port = outs.find(p => p.name === pref("mscOutPort", "")) || outs[0];
+    if (!port) return "";
+    try { port.send(bytes); return port.name || "the MIDI output"; } catch (e) { say(`MIDI didn't send: ${e.message}`, "warn"); return ""; }
+  }
   function hookGo() {
     if (typeof window.goToCue !== "function" || window.goToCue.__lxMsc) return Boolean(window.goToCue?.__lxMsc);
     const original = window.goToCue;
@@ -378,5 +385,5 @@
     if (/^(tcSource|tcLtcDevice|mscIn|mscOut)$/.test(key)) applySource();
   });
 
-  window.LXShowControl = Object.freeze({ handleMidi, encodeMsc, sendMsc, startMidi, inputs: inputNames, outputs: outputNames, refresh: renderPanels, MSC });
+  window.LXShowControl = Object.freeze({ handleMidi, encodeMsc, sendMsc, sendRaw, startMidi, inputs: inputNames, outputs: outputNames, refresh: renderPanels, MSC });
 })();

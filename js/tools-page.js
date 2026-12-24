@@ -22,9 +22,34 @@
   const num = n => window.formatCueNumber(n);
   const run = text => window.parseCommand?.(text);
   const TC = () => window.LXToolCommands;
-  const TABS = [["lists", "Cue lists"], ["macros", "Macros"], ["snapshots", "Snapshots"], ["spots", "Followspots"], ["hold", "Hold"], ["sheet", "My sheet"]];
+  // The menu, in the order it's shown. about: under the title. help: behind “How it works”.
+  const MENU = [
+    ["Run the show", [
+      ["lists", "Cue lists", "Extra lists with their own GO", "Play something on top of your main cues, with its own GO: a fire, the band, a storm.", "Your main cue list is list 1. Another list holds only the lights you record into it. If a main cue moves one of those lights, the main cue takes it back."],
+      ["macros", "Macros", "Lots of commands, one button", "Write down a few commands once, then run them all with one button.", "One command on each line. <code>wait 2</code> waits 2 seconds. <code>repeat 3</code> … <code>end</code> does the lines in between 3 times, and <code>repeat forever</code> keeps going until you stop it."],
+      ["events", "Timed events", "Run something at a set time", "Light Spark watches the clock and runs a command for you.", "Light Spark has to be open and the computer awake. If the time was missed, it's skipped, never run late."],
+      ["spots", "Followspots", "What to tell the operators", "Write what each followspot does in each cue, then read it out or print it.", "Type who, size, colour, level and time, with commas: <code>Elsa, half body, lavender, 80%, 2s</code>. Leave a cue empty if nothing changes. Type <code>out</code> to fade out."],
+      ["hold", "Hold lights", "Stop cues moving a light", "Keep some lights where they are while the show carries on."]
+    ]],
+    ["Make a look", [
+      ["builder", "Effect builder", "Make your own effects", "Build a chase, a wave, or a list of looks the lights go through.", "Select the lights in the order they should go, choose a kind, press Try it, and change things while it runs. Save it, and it's on the Effects page like any other. Record a cue while it runs and the cue keeps it."],
+      ["pixels", "Pixels", "Moving patterns and LED tape", "Play a moving pattern, words, a picture or a video across your lights.", "Each light is one dot of the picture. To use it in a show, put <code>pixels 1 go</code> in a cue's Command on GO, and <code>pixels 1 stop</code> in a later cue."]
+    ]],
+    ["Your screen", [
+      ["sheet", "My sheet", "Your own page of buttons", "Lay out your lights with the groups, palettes, macros and cues you use most."],
+      ["snapshots", "Snapshots", "Save how your screen looks", "Save which page and windows are open, and get them back with one click.", "A snapshot doesn't change any lights, unless you save the fader levels with it."]
+    ]],
+    ["Set up", [
+      ["history", "Undo show changes", "Take back a mistake", "Deleted a cue, or recorded over one? Take it back here.", "This is for cues, groups, palettes, effects, macros and cue lists. For light levels, type <code>undo</code>. The list starts again when you open a show."],
+      ["patch", "Patch and DMX", "See every channel", "See what's being sent, find what's plugged in where, and move your patch in and out."],
+      ["rig", "Rig", "Fix how real lights behave", "For a real light that moves the wrong way or fades oddly. Your cues don't change."],
+      ["osc", "OSC", "Talk to QLab and other apps", "Send short messages to other show software, or take them from it."],
+      ["shows", "Other shows", "Compare, or borrow cues", "See what's different from another show, or copy things out of it. The other file is never changed."]
+    ]]
+  ];
+  const ENTRY = new Map(MENU.flatMap(([, items]) => items).map(t => [t[0], t]));
 
-  let tab = "lists", openList = null, macroOpen = null, sheetAt = 0, editing = false, picked = -1, due = false;
+  let tab = "lists", openList = null, macroOpen = null, sheetAt = 0, editing = false, picked = -1, due = false, helping = false;
   const visible = () => $("page-tools")?.classList.contains("active");
 
   // ------------------------------------------------------------ cue lists
@@ -46,16 +71,14 @@
       <td class="tl-btns"><button type="button" class="btn-secondary" data-cmd="go ${l.number}/${num(c.number)}">Go</button><button type="button" class="btn-secondary" data-cmd="blind ${l.number}/${num(c.number)}">Edit blind</button><button type="button" class="btn-secondary" data-cmd="update ${l.number}/${num(c.number)}">Update</button><button type="button" class="btn-secondary" data-cmd="delete ${l.number}/${num(c.number)}">Delete</button></td></tr>`).join("") : "";
     const parts = [["", "everything"], ["intensity", "intensity only"], ["colour", "colour only"], ["position", "position only"], ["beam", "beam only"]];
     const only = l?.only?.length === 1 ? (l.only[0] === "focus" ? "position" : l.only[0]) : "";
-    return `<p class="tl-note">The main cue list is list 1. These play on top of it with their own GO, and hold only the lights you record into them: a fire, the band, a storm. A main cue that moves a light takes it back.</p>
-      <div class="tl-row"><button type="button" class="btn-primary" data-a="newlist">＋ New list from selected lights</button><button type="button" class="btn-secondary" data-cmd="release lists">Release all</button></div>
-      <div class="tl-cards">${cards || `<p class="tl-empty">No other lists yet. Select some lights, set them, then press New list (or type record 2/1).</p>`}</div>
-      ${l ? `<div class="tl-row tl-head"><input class="tl-in" style="width:180px" data-listname="${l.number}" value="${esc(l.name)}" title="List name">
-        <button type="button" class="btn-primary" data-a="reccue">● Record next cue</button>
+    return `<div class="tl-row"><button type="button" class="btn-primary" data-a="newlist">＋ New list from selected lights</button><button type="button" class="btn-secondary" data-cmd="release lists">Release all</button></div>
+      <div class="tl-cards">${cards || `<p class="tl-empty">No other lists yet.<br>Set some lights on Live Control, keep them selected, then press New list.</p>`}</div>
+      ${l ? `<section class="tl-box"><div class="tl-form"><label>List name<input class="tl-in" style="width:180px" data-listname="${l.number}" value="${esc(l.name)}"></label>
         <label>Priority <input class="tl-in" type="number" min="1" max="10" style="width:52px" data-priority="${l.number}" value="${l.priority || 5}"></label>
         <label>Plays <select class="tl-in" data-only="${l.number}">${parts.map(([v, t]) => `<option value="${v}"${v === only ? " selected" : ""}>${t}</option>`).join("")}</select></label>
-        <label>Levels <select class="tl-in" data-wins="${l.number}"><option value="latest">latest wins</option><option value="highest"${l.highest ? " selected" : ""}>brighter wins</option></select></label>
-        <button type="button" class="btn-secondary" data-cmd="delete list ${l.number}">Delete list</button></div>
-        <table class="tl-table"><thead><tr><th>Cue</th><th>Name</th><th>Fade s</th><th>Delay s</th><th>Follow s</th><th>Then go to</th><th>Command</th><th>Lights</th><th></th></tr></thead><tbody>${rows}</tbody></table>` : ""}`;
+        <label>If two lists share a light <select class="tl-in" data-wins="${l.number}"><option value="latest">latest wins</option><option value="highest"${l.highest ? " selected" : ""}>brighter wins</option></select></label>
+        </div><div class="tl-row"><button type="button" class="btn-primary" data-a="reccue">● Record next cue</button><button type="button" class="btn-secondary" data-cmd="delete list ${l.number}">Delete list</button></div>
+        <div class="tl-scroll"><table class="tl-table"><thead><tr><th>Cue</th><th>Name</th><th>Fade (s)</th><th>Delay (s)</th><th>Follow (s)</th><th>Then go to</th><th>Command</th><th>Lights</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></section>` : ""}`;
   }
   // The next whole number after a list's last cue.
   const nextCue = l => Math.floor(l?.cues.length ? l.cues[l.cues.length - 1].number : 0) + 1;
@@ -66,18 +89,16 @@
     const M = window.LXMacros, all = M.list(), learning = M.learning();
     if (macroOpen !== "new" && !all.some(m => m.number === macroOpen)) macroOpen = all[0]?.number ?? "new";
     const m = all.find(x => x.number === macroOpen);
-    return `<p class="tl-note">A macro is a list of commands under one button. One command per line. <code>wait 2</code> pauses for 2 seconds, <code>repeat 3</code> … <code>end</code> does the lines between again (<code>repeat forever</code> until you stop it).</p>
-      <div class="tl-row">${learning ? `<b class="tl-rec">● Learning “${esc(learning)}”: type the commands</b><button type="button" class="btn-primary" data-cmd="learn stop">Finish</button>` : `<button type="button" class="btn-primary" data-a="learn">● Learn as I type</button><button type="button" class="btn-secondary" data-a="newmacro">＋ Write one</button>`}<button type="button" class="btn-secondary" data-cmd="stop macros">Stop all</button>${M.playing().length ? `<span class="tl-on">Running: ${esc(M.playing().join(", "))}</span>` : ""}</div>
-      <div class="tl-split"><div class="tl-list">${all.map(x => `<div class="tl-item${x.number === macroOpen ? " on" : ""}" data-macro="${x.number}"><b>${x.number}</b><span>${esc(x.name)}</span><button type="button" class="btn-primary" data-cmd="macro ${x.number}">Run</button></div>`).join("") || `<p class="tl-empty">No macros yet.</p>`}</div>
-      <div class="tl-edit"><input class="tl-in" id="tlMacroName" placeholder="Name" value="${esc(m?.name || "")}"><textarea class="tl-in" id="tlMacroText" rows="12" spellcheck="false" placeholder="1 thru 6 @ 100&#10;wait 2&#10;go list 2">${esc(m?.text || "")}</textarea>
+    return `<div class="tl-row">${learning ? `<b class="tl-rec">● Learning “${esc(learning)}”: type the commands</b><button type="button" class="btn-primary" data-cmd="learn stop">Finish</button>` : `<button type="button" class="btn-primary" data-a="learn">● Learn as I type</button><button type="button" class="btn-secondary" data-a="newmacro">＋ Write one</button>`}<button type="button" class="btn-secondary" data-cmd="stop macros">Stop all</button>${M.playing().length ? `<span class="tl-on">Running: ${esc(M.playing().join(", "))}</span>` : ""}</div>
+      <div class="tl-split"><div class="tl-list">${all.map(x => `<div class="tl-item${x.number === macroOpen ? " on" : ""}" data-macro="${x.number}"><b>${x.number}</b><span>${esc(x.name)}</span><button type="button" class="btn-primary" data-cmd="macro ${x.number}">Run</button></div>`).join("") || `<p class="tl-empty">No macros yet. Write one here, or press Learn as I type.</p>`}</div>
+      <div class="tl-edit tl-box"><h4>${m ? `Macro ${m.number}` : "New macro"}</h4><input class="tl-in" id="tlMacroName" placeholder="Name, e.g. Storm" value="${esc(m?.name || "")}"><textarea class="tl-in" id="tlMacroText" rows="12" spellcheck="false" placeholder="1 thru 6 @ 100&#10;wait 2&#10;go list 2">${esc(m?.text || "")}</textarea>
       <div class="tl-row"><button type="button" class="btn-primary" data-a="savemacro">Save</button>${m ? `<button type="button" class="btn-secondary" data-cmd="delete macro ${m.number}">Delete</button>` : ""}</div></div></div>`;
   }
 
   // ------------------------------------------------------------ snapshots
 
   function snapshotsHtml() {
-    return `<p class="tl-note">A snapshot puts the screen back how you like it: which page, which windows and where, and the fader page. It doesn't change any lights, unless you save the faders with it.</p>
-      <div class="tl-row"><input class="tl-in" id="tlSnapName" placeholder="Name, e.g. Tech"><label><input type="checkbox" id="tlSnapFaders"> with fader levels</label><button type="button" class="btn-primary" data-a="snap">Save this layout</button></div>
+    return `<section class="tl-box"><h4>Save the screen as it is now</h4><div class="tl-row"><input class="tl-in" id="tlSnapName" placeholder="Name, e.g. Tech"><label><input type="checkbox" id="tlSnapFaders"> with fader levels</label><button type="button" class="btn-primary" data-a="snap">Save this layout</button></div></section>
       <div class="tl-list">${TC().snapshots().map(s => `<div class="tl-item"><b>${s.number}</b><span>${esc(s.name)} <i>${esc(s.page)} page, ${(s.windows || []).length} windows${s.faders ? ", faders" : ""}</i></span><button type="button" class="btn-primary" data-cmd="snapshot ${s.number}">Recall</button><button type="button" class="btn-secondary" data-cmd="delete snapshot ${s.number}">Delete</button></div>`).join("") || `<p class="tl-empty">No snapshots yet.</p>`}</div>`;
   }
 
@@ -89,8 +110,7 @@
     const s = S(), cues = (s.cues || []).filter(Boolean), at = s.cues?.[s.currentCue], spots = spotNumbers();
     if (!cues.length) return `<p class="tl-empty">Record some cues first, then fill in what each followspot does in them.</p>`;
     const next = s.cues[window.peekNextCue?.() ?? -1];
-    return `<p class="tl-note">What to call to your followspot operators, cue by cue. Type who, size, colour, level, time, with commas: <code>Elsa, half body, lavender, 80%, 2s</code>. Leave a cue empty if nothing changes; <code>out</code> to fade out.</p>
-      <div class="tl-row"><button type="button" class="btn-secondary" data-cmd="spot sheet">🖨 Print for the operators</button></div>
+    return `<div class="tl-row"><button type="button" class="btn-secondary" data-cmd="spot sheet">🖨 Print for the operators</button></div>
       <div class="tl-calls">${spots.map(n => `<div><b>Spot ${n}</b><span>Now: ${esc(describe(at?.spots?.[n]) || "no change")}</span><span>Next: ${esc(describe(next?.spots?.[n]) || "no change")}</span></div>`).join("")}</div>
       <table class="tl-table"><thead><tr><th>Cue</th><th>Name</th>${spots.map(n => `<th>Spot ${n}</th>`).join("")}</tr></thead><tbody>${cues.map(c => `<tr class="${c === at ? "live" : ""}"><td><b>${num(c.number)}</b></td><td>${esc(c.name || "")}</td>${spots.map(n => `<td><input class="tl-in" style="width:100%" data-spot="${n}" data-cue="${c.number}" value="${esc(describe(c.spots?.[n]))}"></td>`).join("")}</tr>`).join("")}</tbody></table>`;
   }
@@ -116,13 +136,13 @@
     const parked = window.LXLayers.parked(), ids = [...new Set(parked.filter(p => p.id).map(p => p.id))], dmx = parked.filter(p => p.address), captured = [...(S().captured || [])];
     const light = id => (S().fixtures || []).find(f => f.id === id);
     const what = id => { const mine = parked.filter(p => p.id === id), i = mine.find(p => p.key === "intensity"); return mine.length === 1 && i ? `${Math.round(i.value)}%` : `${i ? `${Math.round(i.value)}%, ` : ""}${mine.length} values`; };
-    return `<h4>Park</h4><p class="tl-note">A parked light stays put whatever the show does, even in a blackout: worklights, a light that's misbehaving, a dimmer that must stay on. Only the emergency white button overrides it.</p>
+    return `<section class="tl-box"><h4>Park</h4><p class="tl-note">Nothing moves a parked light, not even a blackout. Good for worklights, or a light that's misbehaving. Only emergency white overrides it.</p>
       <div class="tl-row"><button type="button" class="btn-primary" data-cmd="park">Park selected as they are</button><button type="button" class="btn-secondary" data-cmd="park @ 0">Park selected off</button><button type="button" class="btn-secondary" data-cmd="unpark all">Unpark all</button></div>
       <div class="tl-list">${ids.map(id => `<div class="tl-item"><b>${light(id)?.fixtureNumber ?? "?"}</b><span>${esc(light(id)?.name || "not patched")} <i>${what(id)}</i></span><button type="button" class="btn-secondary" data-unpark="${esc(id)}">Unpark</button></div>`).join("")}${dmx.map(p => `<div class="tl-item"><b>DMX</b><span>${p.universe}/${p.address} <i>at ${p.value}</i></span><button type="button" class="btn-secondary" data-cmd="unpark dmx ${p.universe}/${p.address}">Unpark</button></div>`).join("") || (ids.length ? "" : `<p class="tl-empty">Nothing is parked.</p>`)}</div>
-      <h4>Capture</h4><p class="tl-note">Cues leave a captured light alone, so you can run it by hand. Blackout and the grand master still work on it.</p>
+      </section><section class="tl-box"><h4>Capture</h4><p class="tl-note">Cues leave a captured light alone, so you can run it by hand. Blackout still works on it.</p>
       <div class="tl-row"><button type="button" class="btn-primary" data-cmd="capture">Capture selected</button><button type="button" class="btn-secondary" data-cmd="uncapture">Let go of all</button><span>${captured.length ? `Captured: ${esc(TC().numbersOf(captured))}` : "Nothing is captured"}</span></div>
-      <h4>Partition</h4><p class="tl-note">For a second computer joined to the show: the only lights this one may change, e.g. 1 thru 10 or group Spots. Empty means all of them. It stays on this computer.</p>
-      <div class="tl-row"><input class="tl-in" id="tlPartition" style="width:240px" placeholder="every light" value="${esc(window.LXPartition.text())}"></div>`;
+      </section><section class="tl-box"><h4>Share the lights between two computers</h4><p class="tl-note">The only lights this computer may change, e.g. 1 thru 10 or group Spots. Leave it empty for all of them.</p>
+      <div class="tl-row"><input class="tl-in" id="tlPartition" style="width:240px" placeholder="every light" value="${esc(window.LXPartition.text())}"></div></section>`;
   }
 
   // ------------------------------------------------------------- my sheet
@@ -158,7 +178,7 @@
         if (it.type === "light") return `<div class="tl-it light${i === picked ? " picked" : ""}" data-i="${i}" style="${box}"><u></u><b>${esc(it.label || it.ref)}</b><i></i>${editing ? "<s></s>" : ""}</div>`;
         const c = it.colour || paletteColour(it);
         return `<div class="tl-it ${it.type}${i === picked ? " picked" : ""}" data-i="${i}" style="${box}${c ? `;--c:${esc(c)}` : ""}"><b>${esc(labelOf(it))}</b>${editing ? "<s></s>" : ""}</div>`;
-      }).join("")}${sheet.items.length ? "" : `<p class="tl-empty">An empty sheet. ${editing ? "Add the whole rig to start from your lights where they hang." : "Press Edit to put things on it."}</p>`}</div>` : `<p class="tl-empty">Your own layout: your lights where you think of them, with the groups, palettes, macros and cues you use most beside them. Press New sheet.</p>`}`;
+      }).join("")}${sheet.items.length ? "" : `<p class="tl-empty">An empty sheet. ${editing ? "Add the whole rig to start from your lights where they hang." : "Press Edit to put things on it."}</p>`}</div>` : `<p class="tl-empty">No sheets yet. Press New sheet, then add the whole rig and the buttons you use most.</p>`}`;
   }
 
   // The lights on the sheet show what they're doing.
@@ -244,8 +264,13 @@
   function render() {
     const body = $("toolsBody");
     if (!body) return;
-    $("toolsTabs").innerHTML = TABS.map(([k, t]) => `<button type="button" data-tab="${k}" class="${k === tab ? "on" : ""}">${t}</button>`).join("");
-    const top = body.scrollTop;
+    if (!HTML[tab]) tab = "lists";
+    const [, title, , about, help] = ENTRY.get(tab) || [tab, tab], top = body.dataset.tab === tab ? body.scrollTop : 0;
+    if (body.dataset.tab !== tab) helping = false;
+    body.dataset.tab = tab;
+    const menu = MENU.map(([name, items]) => `<h5>${name}</h5>${items.filter(([k]) => HTML[k]).map(([k, t, hint]) => `<button type="button" data-tab="${k}" class="${k === tab ? "on" : ""}"${k === tab ? ' aria-current="page"' : ""}><b>${t}</b><span>${hint || ""}</span></button>`).join("")}`).join("");
+    if ($("toolsMenu").dataset.now !== menu) { $("toolsMenu").innerHTML = menu; $("toolsMenu").dataset.now = menu; }
+    $("toolsHead").innerHTML = `<div><h3>${title}</h3>${help ? `<button type="button" class="btn-secondary" data-help aria-expanded="${helping}">${helping ? "Hide help" : "How it works"}</button>` : ""}</div><p>${about || ""}</p>${help && helping ? `<p class="tl-help">${help}</p>` : ""}`;
     body.innerHTML = HTML[tab]();
     body.scrollTop = top;
     if (tab === "sheet") paintSheet();
@@ -263,7 +288,7 @@
     }, 30);
   }
   function show(which, name) {
-    if (TABS.some(([k]) => k === which)) tab = which;
+    if (HTML[which]) tab = which;
     if (which === "sheet" && name) { const i = sheets().findIndex((x, n) => x.name.toLowerCase() === String(name).toLowerCase() || String(n + 1) === String(name)); if (i < 0) say(`There's no sheet ${name}`, "warn"); else sheetAt = i; }
     document.querySelector('.nav-link[data-page="tools"]')?.click();
     render();
@@ -300,7 +325,8 @@
   }
 
   function wire(page) {
-    $("toolsTabs").addEventListener("click", e => { const t = e.target.closest("[data-tab]"); if (t) { tab = t.dataset.tab; editing = false; render(); } });
+    $("toolsMenu").addEventListener("click", e => { const t = e.target.closest("[data-tab]"); if (t) { tab = t.dataset.tab; editing = false; render(); } });
+    $("toolsHead").addEventListener("click", e => { if (e.target.closest("[data-help]")) { helping = !helping; render(); } });
     const body = $("toolsBody");
     body.addEventListener("click", e => {
       const b = e.target.closest("button");
@@ -346,31 +372,52 @@
   function styles() {
     const st = document.createElement("style");
     st.textContent = `
-      #toolsTabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
-      #toolsTabs button{min-height:32px;padding:0 14px;border:1px solid var(--border);border-radius:7px;background:#0d1418;color:#9fb0ac;font-size:12px;font-weight:800;cursor:pointer}
-      #toolsTabs button.on{background:#1b2a30;border-color:var(--border-strong);color:#e3ebe9}
-      #page-tools .panel-body{display:flex;flex-direction:column;min-height:0}
-      #toolsBody{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px;color:#c9d5d2;font-size:12px}
-      #toolsBody h4{margin:6px 0 0;font-size:13px;color:#e3ebe9}
-      .tl-note{margin:0;max-width:900px;color:#8c9a97;line-height:1.5}.tl-note code{color:#c9d5d2}
-      .tl-empty{color:#8c9a97;margin:8px 0}
-      .tl-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.tl-row label{display:flex;gap:6px;align-items:center;color:#8c9a97}
-      .tl-row button,.tl-item button,.tl-btns button{width:auto;min-height:30px;padding:0 12px}
-      .tl-row button.on{outline:1px solid #5ca8ff}
-      .tl-in{min-height:30px;padding:0 8px;background:#0d1418;border:1px solid var(--border);border-radius:6px;color:#e3ebe9;font:inherit}
-      textarea.tl-in{padding:8px;font:12px/1.6 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
-      .tl-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px}
-      .tl-card{padding:10px;border:1px solid var(--border);border-radius:9px;background:#0d1418;display:flex;flex-direction:column;gap:8px;cursor:pointer}
-      .tl-card.on{border-color:#5ca8ff}.tl-card.live .tl-top b{background:#3f9d5a;color:#06120a}
-      .tl-top{display:flex;gap:9px;align-items:center}.tl-top b{min-width:26px;padding:3px 6px;border-radius:5px;background:#1b2a30;text-align:center}.tl-top span{flex:1;font-weight:800;color:#e3ebe9}.tl-top i{font-style:normal;color:#8c9a97}
+      .tl-page{height:100%;display:grid;grid-template-columns:218px minmax(0,1fr);overflow:hidden}
+      #toolsMenu{min-height:0;overflow:auto;scrollbar-width:thin;padding:10px 8px;border-right:1px solid var(--border);background:rgba(0,0,0,.18);display:flex;flex-direction:column;gap:2px}
+      #toolsMenu h5{margin:9px 10px 3px;color:var(--text-muted);font-size:11px;font-weight:700}#toolsMenu h5:first-child{margin-top:0}
+      #toolsMenu button{flex:none;display:block;width:100%;padding:5px 10px;border-radius:6px;background:transparent;color:var(--text);text-align:left;cursor:pointer}
+      #toolsMenu button b{display:block;font-size:13px;font-weight:650;line-height:1.3}#toolsMenu button span{display:block;color:#8c9a97;font-size:11px;line-height:1.35}
+      #toolsMenu button:hover{background:rgba(255,255,255,.05)}#toolsMenu button.on{background:var(--accent-soft);box-shadow:inset 2px 0 0 var(--accent)}#toolsMenu button.on b{color:var(--accent-2)}
+      .tl-main{min-width:0;min-height:0;display:flex;flex-direction:column;container-type:inline-size}
+      #toolsHead{flex:none;padding:14px 18px 12px;border-bottom:1px solid var(--border)}
+      #toolsHead>div{display:flex;align-items:center;gap:12px}#toolsHead h3{flex:1;margin:0;font-size:19px;font-weight:700;color:var(--text)}
+      #toolsHead p{margin:3px 0 0;max-width:760px;color:var(--text-soft);font-size:13px;line-height:1.5}
+      #toolsHead button{width:auto;min-height:30px;padding:0 12px;font-size:12px}
+      #toolsHead .tl-help{margin-top:10px;padding:10px 13px;border-radius:8px;background:rgba(255,255,255,.04)}
+      #toolsBody{flex:1;min-height:0;overflow:auto;padding:16px 18px 22px;display:flex;flex-direction:column;gap:14px;color:#c9d5d2;font-size:13px}
+      #toolsBody>*{flex-shrink:0}
+      #toolsBody h4{margin:0;font-size:14px;font-weight:650;color:var(--text)}
+      #toolsBody input[type=range],#toolsBody input[type=checkbox]{accent-color:var(--accent)}#toolsBody input[type=checkbox]{width:16px;height:16px;min-height:0;flex:none}
+      #toolsBody code,#toolsHead code{padding:1px 5px;border-radius:4px;background:rgba(255,255,255,.07);color:var(--text);font:12px/1.4 var(--mono)}
+      .tl-boxes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:12px}
+      .tl-box{min-width:0;padding:14px 16px;border:1px solid var(--border);border-radius:10px;background:rgba(255,255,255,.022);display:flex;flex-direction:column;gap:11px}.tl-box h4+.tl-note{margin-top:-6px}
+      .tl-note{margin:0;max-width:760px;color:#9aa8a5;font-size:12.5px;line-height:1.5}
+      .tl-empty{margin:0;padding:22px 16px;border:1px dashed var(--border-strong);border-radius:10px;color:#9aa8a5;text-align:center;line-height:1.5}.tl-box .tl-empty,.tl-split .tl-empty{padding:12px}
+      .tl-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.tl-row label{display:flex;gap:7px;align-items:center;color:#9aa8a5}
+      #toolsBody button{width:auto;min-height:34px;padding:0 14px;font-size:12.5px;letter-spacing:0;white-space:nowrap}
+      .tl-btns button,.tl-item button{min-height:30px;padding:0 11px}
+      #toolsBody button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-2)}
+      .tl-in{min-height:34px;padding:0 9px;background:var(--bg-0);border:1px solid var(--border-strong);border-radius:6px;color:var(--text);font:inherit}
+      input[type=color].tl-in,.tl-form input[type=color]{width:64px;height:34px;padding:3px;background:var(--bg-0);border:1px solid var(--border-strong);border-radius:6px}
+      textarea.tl-in{padding:10px;font:13px/1.65 var(--mono);resize:vertical}
+      .tl-form{display:flex;flex-wrap:wrap;gap:12px 14px}.tl-form label{display:flex;flex-direction:column;gap:5px;color:#9aa8a5;font-size:12px}.tl-form label.tick{flex-direction:row;align-items:center;align-self:flex-end;min-height:34px;gap:8px}.tl-form input[type=range]{width:170px;height:34px}
+      .tl-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:12px}
+      .tl-card{padding:13px;border:1px solid var(--border);border-radius:10px;background:rgba(255,255,255,.022);display:flex;flex-direction:column;gap:11px;cursor:pointer}
+      .tl-card.on{border-color:var(--accent)}.tl-card.live .tl-top b{background:#3f9d5a;color:#06120a}
+      .tl-top{display:flex;gap:10px;align-items:center}.tl-top b{min-width:28px;padding:4px 7px;border-radius:5px;background:rgba(255,255,255,.08);text-align:center}.tl-top span{flex:1;font-size:14px;font-weight:650;color:var(--text)}.tl-top i{font-style:normal;color:#9aa8a5}
       .tl-card input[type=range]{width:90px}
-      .tl-table{width:100%;border-collapse:collapse}.tl-table th{text-align:left;color:#8c9a97;font-size:11px;padding:5px 6px}.tl-table td{padding:4px 6px;border-top:1px solid var(--border)}.tl-table tr.live td{background:rgba(63,157,90,.16)}
+      .tl-scroll{overflow-x:auto}
+      .tl-table{width:100%;border-collapse:collapse}.tl-table th{text-align:left;color:#9aa8a5;font-size:12px;font-weight:600;padding:5px 7px}.tl-table td{padding:6px 7px;border-top:1px solid var(--border)}.tl-table tr.live td{background:rgba(63,157,90,.16)}
       .tl-btns{white-space:nowrap}.tl-btns button{margin-right:4px}
-      .tl-split{display:grid;grid-template-columns:minmax(220px,1fr) 2fr;gap:12px}.tl-edit{display:flex;flex-direction:column;gap:8px}
-      .tl-list{display:flex;flex-direction:column;gap:6px;max-width:900px}.tl-item{display:flex;gap:10px;align-items:center;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:#0d1418}.tl-item[data-macro]{cursor:pointer}.tl-item.on{border-color:#5ca8ff}.tl-item span{flex:1}.tl-item i{font-style:normal;color:#8c9a97}
+      .tl-split{display:grid;grid-template-columns:minmax(200px,280px) minmax(0,1fr);gap:14px;align-items:start}.tl-edit{display:flex;flex-direction:column;gap:14px;min-width:0}
+      .tl-list{display:flex;flex-direction:column;gap:7px}.tl-item{display:flex;flex-wrap:wrap;gap:10px;align-items:center;min-height:46px;padding:7px 11px;border:1px solid var(--border);border-radius:8px;background:rgba(255,255,255,.022)}.tl-item[data-macro],.tl-item[data-pxopen]{cursor:pointer}.tl-item.on{border-color:var(--accent);background:var(--accent-soft)}.tl-item>span{flex:1;min-width:0;color:var(--text)}.tl-item i{font-style:normal;color:#9aa8a5}.tl-split .tl-item i{display:block;font-size:12px}
+      .tl-days{display:flex;gap:4px}#toolsBody .tl-days button{min-height:30px;padding:0 8px;font-size:12px}
+      .tl-ticks{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px 14px}.tl-ticks label{display:flex;gap:8px;align-items:center;min-width:0;line-height:1.35}
       .tl-rec{color:#ff8a8a}.tl-on{color:#7fd79a}
-      .tl-calls{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}.tl-calls div{padding:10px;border:1px solid var(--border);border-radius:9px;background:#0d1418;display:flex;flex-direction:column;gap:4px;font-size:15px}.tl-calls span+span{color:#8c9a97}
-      .tl-sheet{position:relative;flex:1;min-height:420px;border:1px solid var(--border);border-radius:9px;background:#090e11;overflow:hidden;user-select:none}.tl-sheet.edit{background-image:linear-gradient(#141d22 1px,transparent 1px),linear-gradient(90deg,#141d22 1px,transparent 1px);background-size:5% 5%}
+      .tl-calls{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}.tl-calls div{padding:13px;border:1px solid var(--border);border-radius:10px;background:rgba(255,255,255,.022);display:flex;flex-direction:column;gap:5px;font-size:15px}.tl-calls span+span{color:#9aa8a5}
+      @container (max-width:640px){.tl-split{grid-template-columns:1fr}}
+      @media (max-width:1150px){.tl-page{grid-template-columns:148px minmax(0,1fr)}#toolsMenu button span{display:none}}
+      .tl-sheet{position:relative;flex:1 0 420px;min-height:420px;border:1px solid var(--border);border-radius:9px;background:#090e11;overflow:hidden;user-select:none}.tl-sheet.edit{background-image:linear-gradient(#141d22 1px,transparent 1px),linear-gradient(90deg,#141d22 1px,transparent 1px);background-size:5% 5%}
       .tl-sheet .tl-empty{padding:16px}
       .tl-it{position:absolute;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px solid var(--border-strong);border-left:5px solid var(--c,var(--border-strong));border-radius:7px;background:#152026;color:#e3ebe9;cursor:pointer;overflow:hidden;text-align:center;touch-action:none}
       .tl-it.text{border:0;background:none;color:var(--c,#9fb0ac);cursor:default}.tl-it.light{border:1px solid var(--border);background:#0d1418}.tl-it.light.sel{border:2px solid #f3c969}.tl-it.light.gone{opacity:.4}
@@ -387,7 +434,7 @@
     const page = document.createElement("div");
     page.className = "page";
     page.id = "page-tools";
-    page.innerHTML = `<section class="panel" style="height:100%"><div class="panel-header"><div><span class="eyebrow">SHOW</span> Tools</div><span class="panel-meta">CUE LISTS · MACROS · SPOTS · SHEETS</span></div><div class="panel-body"><div id="toolsTabs"></div><div id="toolsBody"></div></div></section>`;
+    page.innerHTML = `<section class="panel tl-page"><nav id="toolsMenu" aria-label="Tools"></nav><div class="tl-main"><header id="toolsHead"></header><div id="toolsBody"></div></div></section>`;
     main.appendChild(page);
     const nav = document.createElement("button");
     nav.className = "nav-link";
@@ -410,7 +457,14 @@
   }
   window.addEventListener("lx-show-file", () => { sheetAt = 0; editing = false; refresh(); });
 
-  window.LXTools = Object.freeze({ show, refresh, spotSheet, tab: () => tab });
+  // Other files add their own tabs: add(key, title, () => html).
+  function add(key, title, html) {
+    if (HTML[key]) return;
+    HTML[key] = html;
+    if (!ENTRY.has(key)) { const item = [key, title]; MENU[MENU.length - 1][1].push(item); ENTRY.set(key, item); }
+    if ($("toolsBody")) render();
+  }
+  window.LXTools = Object.freeze({ show, refresh, spotSheet, tab: () => tab, add, redraw: () => { if (visible()) render(); } });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => install(), { once: true });
   else install();
 })();

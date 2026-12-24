@@ -110,6 +110,44 @@ T.suite("Command line", test => {
     await command("delete group front whites"); ok(!State.groups.some(g => /front whites/i.test(g.name)), "the group is still there");
   });
 
+  test("groups: names with commas and brackets, part of a name, and its number", async () => {
+    const selected = () => State.fixtures.filter(f => State.selected.has(f.id)).map(f => f.fixtureNumber);
+    pars(6); await command("group Back wall (4, 6) = 4 + 6"); await command("group Pars mid = 1 thru 2"); await command("group Pars back = 3 + 5");
+    for (const typed of ["group Back wall (4, 6)", "Back wall (4, 6)", "group back wall 4 6", "group wall", "group 1"]) { await command("select none"); await command(typed); same(selected(), [4, 6], typed); }
+    await command("group wall @ 40"); same(levels(), [0, 0, 0, 40, 0, 40]);
+    await command("group mid + group wall - 6 @ 70"); same(levels(), [70, 70, 0, 70, 0, 40]);
+    await command("select none"); await command("group pars @ 10"); same(levels(), [70, 70, 0, 70, 0, 40], "two groups fit, so neither"); same(selected(), []);
+  });
+
+  test("groups: record, add, remove, rename and delete", async () => {
+    pars(6); cues([10], [20]); const lights = name => State.groups.find(g => g.name === name)?.members;
+    await command("2 thru 4"); await command("record group Middle"); same(lights("Middle"), [2, 3, 4]);
+    await command("add 6 to middle"); same(lights("Middle"), [2, 3, 4, 6]);
+    await command("remove 3 + 4 from middle"); same(lights("Middle"), [2, 6]);
+    await command("5"); await command("add to middle"); same(lights("Middle"), [2, 6, 5]);
+    State.cues[0].partDelays = [{ group: "Middle", delay: 100 }];
+    await command("rename group middle to Side wash"); same(lights("Side wash"), [2, 6, 5]); same(State.cues[0].partDelays[0].group, "Side wash", "the cue's delay");
+    await command("delete group side"); ok(lights("Side wash"), "half a name deleted it");
+    await command("delete group side wash"); same(State.groups.length, 0);
+  });
+
+  test("create group: selected lights, listed lights, or a box to fill in", async () => {
+    pars(6); const lights = name => State.groups.find(g => g.name === name)?.members;
+    await command("2 thru 4"); await command("create group Middle"); same(lights("Middle"), [2, 3, 4]);
+    await command("create group Front 1 thru 2"); same(lights("Front"), [1, 2]);
+    await command("3 + 4"); await command("create group Act 2"); same(lights("Act 2"), [3, 4], "a name ending in a number");
+    await command("create group Back wall = 5 + 6"); same(lights("Back wall"), [5, 6]);
+    await command("create group"); ok(document.querySelector(".lx-ask"), "no box"); document.querySelector(".lx-ask [data-cancel]").click(); await wait(20);
+    ok(LXAutocomplete.suggest("create g").some(s => /create group/i.test(JSON.stringify(s))), "not suggested");
+  });
+
+  test("Create Group makes a group of the selected lights", async () => {
+    pars(5); await command("2 thru 4"); click("btnNewGroup");
+    const [name, lights] = document.querySelectorAll(".lx-ask input"); same(lights.value, "2 thru 4");
+    name.value = "Middle"; document.querySelector(".lx-ask [type=submit]").click(); await wait(20);
+    same(State.groups.map(g => [g.name, g.members]), [["Middle", [2, 3, 4]]]);
+  });
+
   test("a group keeps its lights when another light is unpatched", async () => {
     pars(4); await command("group = pair 3,4");
     State.fixtures.splice(1, 1);

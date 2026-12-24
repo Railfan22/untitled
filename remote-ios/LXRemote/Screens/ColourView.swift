@@ -104,6 +104,7 @@ struct ColourView: View {
                     Text("Everything on stage, scaled together.")
                 }
             }
+            .offWhileLocked()
             .navigationTitle("Colour")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) { BlackoutButton() }

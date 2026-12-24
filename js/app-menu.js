@@ -24,6 +24,7 @@
     if (action === last.action && Date.now() - last.at < 400) return null;
     last = { action, at: Date.now() };
     const [verb, arg] = String(action).split(":");
+    if (window.LXLock?.on() && !["about", "save", "autosave", "viz", "open-viz", "files", "quit", "page", "lock-screen"].includes(verb)) { window.LXLock.allows(verb); return null; }
     switch (verb) {
       case "about": return about();
       case "prefs": return window.LXPrefs?.open();
@@ -40,6 +41,7 @@
       case "open-viz": return window.LXVizFiles?.open();
       case "save-viz": return window.LXVizFiles?.save();
       case "autosave": return window.LXPrefs?.autosave().then(r => window.log?.(r ? `Autosaved to ${r.path}` : "Nothing new to autosave", r ? "ok" : "info"));
+      case "lock-screen": return window.LXLock?.screen();
       case "demo": return window.LXDemo?.open();
       case "first-steps": return window.LXFirstSteps?.start();
       case "clear": return window.parseCommand?.("clear programmer");
@@ -83,6 +85,7 @@
       ["find-show", "Find a show…", key("⇧O")],
       ["autosave", "Autosave Now", ""],
       ["files", "Show my files…", ""],
+      ...(window.LXLockScreen ? ["-", ["lock-screen", "Lock every screen", key("⇧L")]] : []),
       "-",
       ["open-viz", "Open visualiser file…", ""],
       ["save-viz", "Save visualiser file…", ""],

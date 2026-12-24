@@ -83,8 +83,11 @@ if(force===true||patch!==lastVisualizerPatch||libraryChanged){
 lastVisualizerPatch=patch;lastVisualizerLibrary=library;lastVisualizerLibraryCount=count;lastVisualizerLibraryAt=Date.now();
 visualizerWindow.postMessage({type:"SYNC_FIXTURES",fixtures,fixtureLibrary:library},"*");
 }
+const tapes=window.LXPixels?.tapes();
+if(tapes&&(force===true||tapes.key!==lastVisualizerTapes)){lastVisualizerTapes=tapes.key;visualizerWindow.postMessage({type:"TAPES",tapes:tapes.list()},"*");}
 sendVisualizerDMX();
 };
+let lastVisualizerTapes="";
 // Every change goes at once, at most one frame every 16ms (a fade's 40
 // frames a second all get through), and only when something changed.
 let lastVisualizerDMX=null,visualizerDMXTimer=null,lastVisualizerSentAt=0;
@@ -92,7 +95,7 @@ function postVisualizerDMX(){
 visualizerDMXTimer=null;
 if(!visualizerWindow||visualizerWindow.closed)return;
 // Editing a cue blind can show that cue here instead of the stage.
-const dmx=window.LXBlindEdit?.previewDMX?.()||State.dmx;
+const levels=window.LXBlindEdit?.previewDMX?.()||State.dmx,dmx=window.LXRig?.limited(levels)||levels;
 if(lastVisualizerDMX&&lastVisualizerDMX.length===dmx.length&&lastVisualizerDMX.every((v,i)=>v===dmx[i]))return;
 lastVisualizerDMX=dmx.slice();
 lastVisualizerSentAt=performance.now();
@@ -166,7 +169,8 @@ send(){
 // State.dmx now covers every patch universe end-to-end, not just one.
 if(this.enabled&&ws?.readyState===WebSocket.OPEN){
 const start=this.universe*DMX_CHANNELS;
-ws.send(this.makePacket(State.dmx.subarray(start,start+DMX_CHANNELS),this.universe));
+const out=window.LXRig?.wire(State.dmx)||State.dmx;
+ws.send(this.makePacket(out.subarray(start,start+DMX_CHANNELS),this.universe));
 }
 sendVisualizerDMX();
 },
@@ -317,7 +321,7 @@ const intensity=clamp100(saved.intensity??100)/100;
 // Faders page: a group fader brings its lights up to its level when
 // that's brighter (submaster), and the grand master scales everything.
 const faders=preview?null:window.LXFaders;
-const level=blackout?0:parked!=null?parked/100:master*Math.max(intensity,faders?faders.levelFor(fixture.id):0)*(faders?faders.grand()*faders.limitFor(fixture.id):1);
+const level=blackout?0:parked!=null?parked/100:master*Math.max(intensity,faders?faders.levelFor(fixture.id):0)*(faders?(fixture.rig?.noMaster?1:faders.grand())*faders.limitFor(fixture.id)*faders.soloFor(fixture.id):1);
 
 const hue=normaliseHue(saved.hue??0),sat=clamp100(saved.sat??100);
 
@@ -403,6 +407,7 @@ if(typeof map.tilt==="number"){write(base,map.tilt,saved.tilt??128);if(typeof ma
 // fader's level (brighter wins), blackout aside.
 if(!blackedOut&&!preview&&window.LXFaders?.dmxLevels){for(const [key,v] of window.LXFaders.dmxLevels()){const[u,a]=key.split(":").map(Number);const i=(u-1)*DMX_CHANNELS+(a-1);if(i>=0&&i<State.dmx.length)State.dmx[i]=Math.max(State.dmx[i],clamp255(v));}}
 if(preview)return;
+window.LXPixels?.paint(State.dmx); // pixel strips (js/pixel-map.js)
 layers?.parkAddresses(State.dmx);
 // Haze & fog safety: a smoke machine that has run too long is cut (js/atmos-safety.js).
 try{window.LXAtmos?.limit?.(State.dmx);}catch(error){console.warn("[ATMOS]",error);}
@@ -560,7 +565,8 @@ document.addEventListener("DOMContentLoaded",()=>{console.log("DMX controller st
   function buildUniverseBuffers() {
     const buffers = new Map();
     const fixtures = Array.isArray(State.fixtures) ? State.fixtures : [];
-    const source = State.dmx instanceof Uint8Array ? State.dmx : new Uint8Array(DMX_TOTAL_CHANNELS);
+    // As the real rig needs it: flips, curves, preheat, lamps (js/rig.js).
+    const source = State.dmx instanceof Uint8Array ? window.LXRig?.wire(State.dmx) || State.dmx : new Uint8Array(DMX_TOTAL_CHANNELS);
 
     fixtures.forEach(fixture => {
       const universe = universeForFixture(fixture);
@@ -576,6 +582,13 @@ document.addEventListener("DOMContentLoaded",()=>{console.log("DMX controller st
       const end = Math.min(DMX_CHANNELS, localBase + channelsForFixture(fixture));
       for (let i = localBase, g = globalBase; i < end; i++, g++) target[i] = source[g];
     });
+    // LED tape isn't patched as lights (js/pixel-map.js).
+    for (const [universe, first, count] of window.LXPixels?.channels() || []) {
+      if (universe > MAX_UNIVERSES) continue;
+      if (!buffers.has(universe)) buffers.set(universe, new Uint8Array(DMX_CHANNELS));
+      const g = (universe - 1) * DMX_CHANNELS + first;
+      buffers.get(universe).set(source.subarray(g, g + count), first);
+    }
 
     return buffers;
   }

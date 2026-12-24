@@ -55,6 +55,19 @@ T.suite("Show files", test => {
     same([State.cues.map(c => c.number), State.fixtures.map(f => f.fixtureNumber)], [[1, 2], [1, 2]]);
   });
 
+  test("a FLX show's part cues open as one cue with delays by group", async () => {
+    const cue = (number, name, trigger, wait, up, lights, delay = 0) => ({ number, name, trigger, wait, levels: lights.map(n => ({ number: n, index: n - 1, params: {}, effects: {} })),
+      ...Object.fromEntries(["up", "down", "colour", "beam", "focus", "shape"].flatMap(k => [[k, up], [k + "Delay", delay]])) });
+    const joined = LXZos.joinParts([cue(1, "Sweep", 1, 0, 2000, [1]), cue(1.01, "Part 2/3 Sweep", 6, 500, 2000, [2, 3]), cue(1.02, "Part 3/3 Sweep", 6, 700, 4000, [4]), cue(2, "Next", 6, 1000, 0, [1]), cue(2.01, "Not a part", 6, 300, 0, [1])]);
+    same(joined.map(c => c.number), [1, 2, 2.01]);
+    same(LXZos.partTimes(joined[0]).partDelays, [{ lights: "2 + 3", delay: 500 }, { lights: "4", delay: 1200, time: 4000 }]);
+    same(joined[0].levels.map(l => l.number), [1, 2, 3, 4], "every light in the one cue");
+    same(joined[1].wait, 2200, "the next cue's wait counts from the whole cue");
+    // A part that doesn't wait for the cue's own delay is a cue part.
+    const own = LXZos.joinParts([cue(1, "Dawn", 1, 0, 2000, [1], 500), cue(1.01, "Part 2/2 Dawn", 6, 1000, 20000, [2])]);
+    same(LXZos.partTimes(own[0]).parts, [{ number: 2, name: "", lights: ["zos-i1"], fade: 20000, delay: 1000 }]);
+  });
+
   test("unsaved changes are noticed", async () => {
     await fullShow(); shows.markSaved(); same(shows.isDirty(), false); recordCue(9, "New", 0, 0, false); same(shows.isDirty(), true);
   });

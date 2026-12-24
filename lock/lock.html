@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src file: data:; style-src 'unsafe-inline'; script-src 'self' file:">
+<title>Locked</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#06131f;color:#fff;font:15px/1.4 -apple-system,"Segoe UI",sans-serif;cursor:none;user-select:none;-webkit-user-select:none}
+  body.awake{cursor:default}
+  #picture,#ice{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}
+  #picture[hidden],#ice[hidden],form[hidden]{display:none}
+  .ask{position:fixed;left:50%;bottom:6vh;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:12px;opacity:0;transition:opacity .4s;pointer-events:none}
+  .awake .ask{opacity:1}
+  #say{margin:0;padding:11px 20px;border-radius:22px;background:rgba(4,12,20,.72);font-weight:600;white-space:nowrap}
+  form{display:flex;pointer-events:auto}
+  input{width:200px;height:44px;padding:0 14px;border:1px solid rgba(255,255,255,.55);border-radius:10px;background:rgba(4,12,20,.82);color:#fff;font:inherit;font-size:18px;text-align:center}
+  input:focus{outline:2px solid #fff}
+</style>
+</head>
+<body>
+  <svg id="ice" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg>
+  <img id="picture" alt="" hidden draggable="false">
+  <div class="ask"><form hidden><input type="password" aria-label="PIN" placeholder="PIN" autocomplete="off"></form><p id="say" role="status"></p></div>
+  <script src="lock.js"></script>
+</body>
+</html>

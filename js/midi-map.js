@@ -82,6 +82,8 @@
 
   function run(map, m) {
     const a = map.action || {};
+    // Locked: GO, Back and blackout, and faders if they were left on (js/show-lock.js).
+    if (window.LXLock && !window.LXLock.allows(a.type === "command" ? String(a.text).trim().toLowerCase() : a.type)) return;
     if (map.mode === "button" || map.mode === "toggle") {
       let down = m.on;
       if (map.mode === "toggle") { if (!m.on) return; down = !toggles.get(map.id); toggles.set(map.id, down); }

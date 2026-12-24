@@ -71,6 +71,7 @@ struct MoveView: View {
                     }
                 }
             }
+            .offWhileLocked()
             .navigationTitle("Move")
             .onAppear(perform: sync)
             .onChange(of: client.state.position) { _ in sync() }

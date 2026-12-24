@@ -133,10 +133,14 @@
       const name = String(group.name || `Group ${groupIndex + 1}`);
       const el = document.createElement("div");
       el.className = "group-item";
-      el.textContent = name;
-      el.addEventListener("click", () => {
+      const number = window.LXGroups?.numberOf(group);
+      if (number != null) { const n = document.createElement("b"); n.className = "gr-n"; n.textContent = number; el.append(n, " "); }
+      el.append(name);
+      el.title = `${name}\nLights: ${window.LXGroups?.contents(group) ?? members.join(", ")}\nShift-click to add it to the selection. Right-click to change it.`;
+      el.addEventListener("contextmenu", e => { e.preventDefault(); window.LXGroups?.change(group); });
+      el.addEventListener("click", e => {
         if (!(State.selected instanceof Set)) State.selected = new Set();
-        State.selected.clear();
+        if (!(e.shiftKey || e.metaKey || e.ctrlKey)) State.selected.clear();
         let found = 0;
         members.forEach(value => {
           const fixture = resolveMember(value);

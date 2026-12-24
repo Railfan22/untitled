@@ -34,7 +34,17 @@ struct RootView: View {
 }
 
 struct MainTabs: View {
+    @EnvironmentObject var client: RemoteClient
+
     var body: some View {
+        VStack(spacing: 0) {
+            if client.state.locked { LockedBar() }
+            tabs
+        }
+        .animation(.default, value: client.state.locked)
+    }
+
+    private var tabs: some View {
         TabView {
             CuesView()
                 .tabItem { Label("Cues", systemImage: "list.number") }

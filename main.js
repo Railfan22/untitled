@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 
 let mainWindow = null;
+let lockScreen = null; // your picture over every screen (lock-screen.js)
 // The screen mirror talks WebRTC on the local network. Chromium hides local
 // IP addresses behind mDNS names, which some Wi-Fi networks can't resolve
 // (they block multicast): use the plain addresses.
@@ -43,6 +44,7 @@ if (!process.env.LX_ALLOW_MULTIPLE && !app.requestSingleInstanceLock()) app.exit
 app.on('second-instance', () => {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
+  if (lockScreen?.locked()) return;
   mainWindow.show();
   mainWindow.focus();
 });
@@ -454,7 +456,7 @@ function getRemoteServer() {
     }
     remoteServer = createRemoteServer({
       configPath: path.join(app.getPath('userData'), 'remote.json'),
-      onCommand: msg => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('lx-remote-command', msg); },
+      onCommand: msg => { if (msg.type === 'unlock') lockScreen?.unlockFromPhone(); if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('lx-remote-command', msg); },
       onClientsChanged: info => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('lx-remote-info', info); }
     });
   }
@@ -501,6 +503,22 @@ function getDeskLink() {
   return deskLink;
 }
 ipcMain.on('lx-ui-set', (_e, ui) => { try { fs.writeFileSync(path.join(app.getPath('userData'), 'ui.json'), JSON.stringify({ ui: ui === 'classic' ? 'classic' : 'studio' })); } catch (_) {} });
+// OSC out (js/osc.js).
+ipcMain.handle('lx-osc-send', (_e, message) => require('./desk-link.js').sendOsc(message || {}));
+ipcMain.handle('lx-text-send', (_e, message) => require('./desk-link.js').sendText(message || {}));
+// Videos for pixel maps (js/pixel-map.js): only files with a video's name.
+const VIDEO_TYPES = { '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm' };
+ipcMain.handle('lx-media-choose', async event => {
+  const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+  const result = await dialog.showOpenDialog(win, { title: 'Choose a Video', properties: ['openFile'], filters: [{ name: 'Videos', extensions: Object.keys(VIDEO_TYPES).map(x => x.slice(1)) }] });
+  return result.canceled ? null : result.filePaths?.[0] || null;
+});
+ipcMain.handle('lx-media-read', (_e, filePath) => {
+  const file = String(filePath || ''), mime = VIDEO_TYPES[path.extname(file).toLowerCase()];
+  if (!mime || !path.isAbsolute(file) || !fs.existsSync(file)) return null;
+  if (fs.statSync(file).size > 300 * 1024 * 1024) throw new Error('That video is over 300 MB');
+  return { mime, data: new Uint8Array(fs.readFileSync(file)) };
+});
 ipcMain.handle('lx-desk-info', () => getDeskLink().info());
 ipcMain.handle('lx-desk-configure', (_e, next) => getDeskLink().configure(next));
 
@@ -587,6 +605,7 @@ const APP_NAME = 'Light Spark';
 let confirmQuit = false, quitConfirmed = false;
 
 function runInPage(action) {
+  if (lockScreen?.locked()) return;
   const win = mainWindow || BrowserWindow.getAllWindows()[0];
   if (!win) return;
   win.webContents.executeJavaScript(`window.LXAppMenu && window.LXAppMenu.run(${JSON.stringify(action)})`, true).catch(() => {});
@@ -624,6 +643,8 @@ function buildApplicationMenu() {
         page('Open Show…', 'open', 'CmdOrCtrl+O'),
         page('Find a Show…', 'find-show', 'CmdOrCtrl+Shift+O'),
         page('Autosave Now', 'autosave'),
+        { type: 'separator' },
+        page('Lock Every Screen', 'lock-screen', 'CmdOrCtrl+Shift+L'),
         { type: 'separator' },
         page('Clear Programmer', 'clear'),
         ...(mac ? [] : [{ type: 'separator' }, page('Preferences…', 'prefs', 'CmdOrCtrl+,'), page('Check for Updates…', 'updates'), { label: 'Show Log Folder', click: () => require('electron').shell.openPath(path.join(app.getPath('userData'), 'logs')) }, { type: 'separator' }, { label: `Quit ${APP_NAME}`, accelerator: 'Ctrl+Q', click: () => app.quit() }])
@@ -689,6 +710,7 @@ ipcMain.handle('lx-update-status', () => getUpdater().status());
 ipcMain.handle('lx-update-install', () => { const u = getUpdater(); if (u.status().status === 'ready') quitConfirmed = true; return u.install(); });
 function guardClose(win) {
   win.on('close', event => {
+    if (lockScreen?.locked()) { event.preventDefault(); return; }
     if (!confirmQuit || quitConfirmed) return;
     const choice = dialog.showMessageBoxSync(win, { type: 'question', buttons: [`Quit ${APP_NAME}`, 'Cancel'], defaultId: 1, cancelId: 1, message: `Quit ${APP_NAME}?`, detail: 'Lighting output stops when Light Spark quits. Save your show first if you need to.' });
     if (choice === 0) quitConfirmed = true;
@@ -751,11 +773,13 @@ app.whenReady().then(() => {
   // (the operator is in QLab): macOS "App Nap" would otherwise slow its
   // timers to a crawl — late fades, late GOs, a backup that seems frozen.
   try { require('electron').powerSaveBlocker.start('prevent-app-suspension'); } catch (_) {}
-  step('ready'); buildApplicationMenu(); step('services'); startServices(); step('window'); createWindow(); step('window created');
+  step('ready'); buildApplicationMenu(); step('services'); startServices(); step('window'); try { lockScreen = require('./lock-screen.js').createLockScreen({ electron: require('electron'), main: () => mainWindow, mark }); } catch (err) { console.error('❌ Lock screen failed:', err); } createWindow(); step('window created');
   step('remote'); try { getRemoteServer()?.autostart(); } catch (err) { console.error('❌ Remote server failed:', err); }
   step('session link'); try { getSessionLink(); } catch (err) { console.error('❌ Multi-console link failed:', err); } // listens for primaries on the LAN
   step('started');
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 }).catch(err => { console.error('❌ Electron startup failed:', err); stopServices(); app.quit(); });
-app.on('before-quit', () => { try { remoteServer?.stop(); } catch (_) {} try { deskLink?.close(); } catch (_) {} try { sessionLink?.stop(); } catch (_) {} try { os2lLink?.stop(); } catch (_) {} try { seratoLink?.stop(); } catch (_) {} try { linkSync?.stop(); } catch (_) {} stopServices(); });
+// When it really quits, not before-quit: that comes before "Quit?" is answered,
+// so Cancel (or a locked screen) left the console open with its output stopped.
+app.on('will-quit', () => { try { remoteServer?.stop(); } catch (_) {} try { deskLink?.close(); } catch (_) {} try { sessionLink?.stop(); } catch (_) {} try { os2lLink?.stop(); } catch (_) {} try { seratoLink?.stop(); } catch (_) {} try { linkSync?.stop(); } catch (_) {} stopServices(); });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
