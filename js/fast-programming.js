@@ -183,7 +183,7 @@
       if (ids.length) S().selected = new Set(ids);
       else window.parseCommand?.(selectionText);
     }
-    const ids = selectedIds();
+    const ids = window.LXSelect?.arranged() || selectedIds();
     if (!ids.length) return say("Select some lights first", "warn");
     const map = new Map(ids.map((id, i) => [id, { intensity: Math.round(ids.length === 1 ? from : from + ((to - from) * i) / (ids.length - 1)) }]));
     setEach(map);
@@ -318,5 +318,5 @@
   // (js/command-line.js, in front of everything, asks handle() first too.)
   if (document.readyState === "complete") install(); else window.addEventListener("load", install, { once: true });
 
-  window.LXFastProgramming = Object.freeze({ handle, recallFrom, applyTo, copyLight, fan, highlightOn, highlightOff, step, changedValues, patchAt, get highlighting() { return Boolean(highlight); } });
+  window.LXFastProgramming = Object.freeze({ handle, setEach, allValues, writeInto, cueIndexes, partNamed, recallFrom, applyTo, copyLight, fan, highlightOn, highlightOff, step, changedValues, patchAt, get highlighting() { return Boolean(highlight); } });
 })();

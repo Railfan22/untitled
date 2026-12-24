@@ -199,7 +199,7 @@
 
   function schedule(token, chase, fn) {
     const s = S();
-    s.chaseTimer = setTimeout(() => { if (token === runToken && s.currentChase >= 0) window.LXStage.run(fn); }, Math.max(40, stepMs(chase)));
+    s.chaseTimer = setTimeout(() => { if (token !== runToken || s.currentChase < 0) return; if (window.LXPace?.frozen()) schedule(token, chase, fn); else window.LXStage.run(fn); }, Math.max(40, stepMs(chase)));
   }
 
   function runSequence(token, chase, step) {

@@ -1,6 +1,6 @@
 {
   "name": "lighting-console",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "productName": "Lighting Console",
   "description": "Custom Lighting Control Console",
   "author": "Oliver Grainger",
@@ -11,7 +11,7 @@
     "test:syntax": "node scripts/check-syntax.js",
     "build-mac": "rm -rf Build && CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac --publish never",
     "build-win": "npx electron-builder --win --publish never",
-    "test:output": "node tests/output/announce.test.cjs && node tests/output/remote-server.test.cjs && node tests/output/usb-and-network.test.cjs && node tests/output/run.cjs",
+    "test:output": "node tests/output/announce.test.cjs && node tests/output/remote-server.test.cjs && node tests/output/usb-and-network.test.cjs && node tests/output/usb-reconnect.test.cjs && node tests/output/osc.test.cjs && node tests/output/lock-screen.test.cjs && node tests/output/run.cjs",
     "test": "npm run test:syntax && node tests/visualizer-decode.test.mjs && node tests/visualizer-models.test.mjs && npm run test:output"
   },
   "dependencies": {

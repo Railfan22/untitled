@@ -1,6 +1,31 @@
 T.suite("Pages and a big rig", test => {
   const { PAR, PAR_NO_DIMMER, FRESNEL, TUNGSTEN, UV_WASH, CMY, WHEEL, PROFILE, lib, wait, same, ok, near, patch, pars, settle, command, until, light, state, dmx, levels, rgb, look, set, click, clickWheel, wheel, cues, prefs } = T;
 
+  test("the colour faders follow the wheel straight away", async () => {
+    pars(1); await command("1 @ full"); T.wheel(0, 100); await wait(500);
+    const faders = () => ["r", "g", "b"].map(k => Number(document.querySelector(`[data-rgbw-input="${k}"]`).value));
+    // The quickest of three: another busy app can hold up one go, a slow desk holds up them all.
+    let took = Infinity;
+    for (let go = 0; go < 3; go++) {
+      T.wheel(0, 100); await until(() => faders()[1] < 5, "the faders didn't go back to red"); await wait(200);
+      T.wheel(120, 100);
+      const start = performance.now();
+      while (faders()[1] < 250 && performance.now() - start < 1000) await new Promise(r => requestAnimationFrame(r));
+      took = Math.min(took, performance.now() - start);
+    }
+    same(faders(), [0, 255, 0]); ok(took < 120, `took ${Math.round(took)} ms`);
+  });
+
+  test("the fixture list shows each light's number, colour and level, live", async () => {
+    pars(2); document.querySelector('.nav-link[data-page="live"]').click(); renderFixtures();
+    const row = n => document.querySelectorAll("#fixtureList .fixture-item")[n - 1];
+    const read = n => [row(n).querySelector(".fl-n").textContent, row(n).querySelector("em").textContent];
+    same(read(2), ["2", "Off"]);
+    look(2, { intensity: 40, hue: 0, sat: 100, light: 50 }); LXFixtureList.paint(); // no redraw, as in a fade
+    same(read(2), ["2", "40%"]); same(read(1), ["1", "Off"], "the other light");
+    await until(() => { LXFixtureList.paint(); return /^rgb\(255,0,0\)$/.test(row(2).querySelector(".fl-now").style.getPropertyValue("--c")); });
+  });
+
   test("every page opens and shows something", async () => {
     pars(3); cues([10, 20, 30]);
     const blank = [];

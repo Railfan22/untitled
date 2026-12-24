@@ -21,8 +21,8 @@
     if (!t) return [...(S().selected || [])].filter(id => fixtures().some(f => f.id === id));
     const g = t.match(/^group\s+(.+)$/i);
     if (g) {
-      const group = (S().groups || []).find(x => x?.name?.toLowerCase() === g[1].trim().toLowerCase());
-      return (group?.members || []).map(v => fixtures().find(f => String(f.id) === String(v) || Number(f.fixtureNumber) === Number(v))?.id).filter(Boolean);
+      const { group } = window.LXGroups.find(g[1]);
+      return group ? window.LXGroups.idsOf(group) : [];
     }
     return (window.parseSelection?.(t) || []).map(n => fixtures().find(f => Number(f.fixtureNumber) === Number(n))?.id).filter(Boolean);
   }

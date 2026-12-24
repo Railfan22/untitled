@@ -27,6 +27,7 @@ struct CuesView: View {
                                     CueRow(cue: cue, isLive: cue.i == s.currentCue, isNext: cue.i == s.nextIndex)
                                 }
                                 .id(cue.i)
+                                .offWhileLocked()
                             }
                         } header: {
                             if let title = section.title { Text(title) }

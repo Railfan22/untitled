@@ -540,3 +540,21 @@ html[data-ms-levels="off"] .ms-lvl{display:none}
 html[data-ms-numbers="off"] .ms-num{display:none}
 html[data-ms-glow="off"] .ms-fx > circle:first-child{display:none}
 html[data-cmd-preview="off"] .cmd-preview{display:none}
+
+/* Fixtures list: number, name, then what the light is doing (js/fixture-list.js). */
+#fixtureList .fixture-item { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 10px; min-height: 32px; font-size: 12px; color: var(--text); }
+html[data-text="small"] #fixtureList .fixture-item { min-height: 28px; font-size: 11px; }
+html[data-text="large"] #fixtureList .fixture-item { min-height: 38px; font-size: 14px; }
+#fixtureList { container-type: inline-size; }
+#fixtureList .fl-n { font-family: var(--mono); font-weight: 700; text-align: right; color: var(--text-soft); }
+#fixtureList .fl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#fixtureList .fixture-item > .fl-now { display: flex; align-items: center; gap: 8px; overflow: visible; font-size: inherit !important; opacity: 1; color: var(--text-soft); }
+#fixtureList .fl-now.on { color: var(--text); }
+#fixtureList .fl-dot { width: 14px; height: 14px; flex: none; border-radius: 50%; background: var(--c, transparent); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28); }
+#fixtureList .fl-bar { width: 56px; height: 6px; border-radius: 3px; overflow: hidden; background: rgba(255, 255, 255, .1); }
+#fixtureList .fl-bar i { display: block; height: 100%; transform: scaleX(var(--l, 0)); transform-origin: 0 50%; background: var(--accent); }
+#fixtureList .fl-now em { width: 3.1em; text-align: right; font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; }
+#fixtureList .fixture-item.sel .fl-n, #fixtureList .fixture-item.sel .fl-name { color: var(--accent-2); }
+.fixtures-panel .toolbar-label { color: var(--text-soft); font-size: 10px; font-weight: 500; letter-spacing: 0; }
+@container (max-width: 380px) { #fixtureList .fl-bar { width: 30px; } #fixtureList .fixture-item { gap: 8px; } }
+#groupList .gr-n { font-family: var(--mono); font-weight: 700; color: var(--text-soft); margin-right: 5px; }

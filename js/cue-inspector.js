@@ -79,6 +79,7 @@
         if (n == null || window.cueIndexOf(n) < 0) { say(`There's no cue ${v} to link to`, "warn"); return render(true); }
         cue.link = n; return changed(cue, `then GO jumps to cue ${window.formatCueNumber(n)}`);
       }
+      case "alert": { const t = Number(v); if (v && !(t >= 0)) return render(true); if (t > 0) cue.alert = Math.round(t * 1000); else delete cue.alert; return changed(cue, t > 0 ? `the next GO is expected after ${t} s` : "no countdown"); }
       case "loop": { const n = Math.max(0, Math.floor(Number(v) || 0)); cue.loop = n; return changed(cue, n ? `loop ${n} time${n === 1 ? "" : "s"}` : "loops forever"); }
       case "timecode": {
         const i = S().cues.indexOf(cue);
@@ -144,6 +145,7 @@
       return changed(cue, v === "" ? "leaves the curtain as it is" : v === "1" ? "opens the curtain" : "closes the curtain");
     }
     if (a === "disabled") { cue.disabled = !cue.disabled; if (!cue.disabled) delete cue.disabled; return changed(cue, cue.disabled ? "disabled — GO skips it" : "enabled"); }
+    if (a === "allfade") { if (cue.allfade) delete cue.allfade; else cue.allfade = true; return changed(cue, cue.allfade ? "takes out every other cue list" : "leaves the other cue lists alone"); }
     if (a === "assert") { if (cue.assert) delete cue.assert; else cue.assert = true; return changed(cue, cue.assert ? "asserts: takes every light back from the other cue lists" : "no longer asserts"); }
     if (a === "straight") { if (cue.colourPath) delete cue.colourPath; else cue.colourPath = "straight"; return changed(cue, cue.colourPath ? "colours fade straight across" : "colours fade round the colour wheel"); }
     if (a === "blind") return void window.LXBlindEdit?.open(label(S().cues.indexOf(cue)));
@@ -157,6 +159,7 @@
       return changed(cue, "effect removed");
     }
     if (a === "fx:add") return addEffect(cue);
+    if (a === "pd:nospread") { const keep = (cue.partDelays || []).filter(p => !p.spread); if (keep.length) cue.partDelays = keep; else delete cue.partDelays; return changed(cue, "its lights all start together"); }
     if (a === "pd:add") { cue.partDelays ||= []; const g = (s.groups || []).find(x => x?.name); cue.partDelays.push(g ? { group: g.name, delay: 0 } : { lights: "", delay: 0 }); return changed(cue, null); }
     if (a.startsWith("pd:del:")) { cue.partDelays?.splice(Number(a.slice(7)), 1); if (!cue.partDelays?.length) delete cue.partDelays; return changed(cue, null); }
     if (a === "pd:sweep") return sweep(cue);
@@ -232,7 +235,10 @@
 
   function partDelaysHtml(cue) {
     const groups = (S().groups || []).filter(g => g?.name);
-    const rows = (cue.partDelays || []).map((pd, n) => `<div class="ci-pd">
+    const spread = (cue.partDelays || []).filter(p => p.spread), waits = spread.map(p => p.delay || 0);
+    // One after another (cue 5 delay 0 thru 3): one line, not one for every light.
+    const each = spread.length ? `<div class="ci-pd"><span>${spread.length} lights start one after another, ${secs(Math.min(...waits))} to ${secs(Math.max(...waits))} s</span><button type="button" class="btn-secondary ci-small" data-a="pd:nospread" title="All together again">×</button></div>` : "";
+    const rows = each + (cue.partDelays || []).map((pd, n) => pd.spread ? "" : `<div class="ci-pd">
       <select class="ci-in" data-f="pd:${n}:target">${groups.map(g => `<option value="group:${esc(g.name)}"${pd.group === g.name ? " selected" : ""}>${esc(g.name)}</option>`).join("")}<option value="lights"${pd.group == null ? " selected" : ""}>Lights…</option></select>
       ${pd.group == null ? field(`pd:${n}:lights`, pd.lights || "", 'placeholder="1 thru 4"') : ""}
       <label>delay ${secField(`pd:${n}:delay`, secs(pd.delay || 0))}</label>
@@ -360,6 +366,7 @@
               <label>delay ${secField(`t:${k}Delay`, cue.timing?.[k + "Delay"] != null ? secs(cue.timing[k + "Delay"]) : "", secs(cue.delay || 0))}</label></div>`).join("")}
             <p class="ci-muted">The same times as an FLX cue. Empty = the cue's fade and delay; setting Fade or Delay above sets the whole cue. Up and down are for intensity: a light fading out can go slower than one fading in.</p></div>
           ${partDelaysHtml(cue)}
+          ${window.LXCueParts?.html(cue) || ""}
           ${timeline(cue)}
         </section>
 
@@ -369,6 +376,7 @@
           ${then !== "wait" ? `<label class="ci-line">${then === "follow" ? "Next cue starts this long after this cue's GO" : "Next cue starts this long after this cue finishes"} <span>s</span>${secField("follow", cue.follow || 0)}</label>` : `<p class="ci-muted">The next cue waits for you to press GO.</p>`}
           <label class="ci-line">GO goes to cue ${field("link", cue.link != null ? window.formatCueNumber(cue.link) : "", 'inputmode="decimal" placeholder="next" title="Link / jump: e.g. back to 5 to loop a sequence"')}</label>
           ${cue.link != null ? `<label class="ci-line">…this many times, then on ${field("loop", cue.loop || 0, 'inputmode="numeric" title="0 = forever"')}</label>` : ""}
+          <label class="ci-line">Count down to the next GO <span>s</span>${secField("alert", cue.alert ? secs(cue.alert) : "", "off")}</label>
           <label class="ci-line">Timecode ${field("timecode", tc, 'placeholder="00:00:00:00"')}</label>
         </section>
 
@@ -378,6 +386,7 @@
           <button type="button" class="ci-check${!cue.noMib ? " on" : ""}" data-a="mib"><i></i><span><b>Move in black</b> — moving lights preset in the dark before this cue</span></button>
           <button type="button" class="ci-check${cue.colourPath === "straight" ? " on" : ""}" data-a="straight"><i></i><span><b>Straight colour fade</b> — mixes one colour into the other instead of going round the colour wheel</span></button>
           <button type="button" class="ci-check${cue.assert ? " on" : ""}" data-a="assert"><i></i><span><b>Assert</b> — takes every light back from the other cue lists</span></button>
+          <button type="button" class="ci-check${cue.allfade ? " on" : ""}" data-a="allfade"><i></i><span><b>Allfade</b> — fades out every other cue list</span></button>
           <button type="button" class="ci-check${cue.disabled ? " on warn" : ""}" data-a="disabled"><i></i><span><b>Disabled</b> — GO skips this cue (you can still go to it directly)</span></button>
           ${curtainRow(cue, i)}
           ${cueEffects(cue).map((e, n) => `<div class="ci-line">Effect: <b>${esc(e.name || e.type)}</b> <span class="ci-muted">${(e.fixtureIds || []).length} lights · ${e.beats > 0 ? `${window.LXTempo?.describeBeats?.(e.beats) || `${e.beats} beats`} (tempo)` : `speed ${e.speed || 1}`}</span> <button type="button" class="btn-secondary ci-small" data-a="fx:del:${n}">Remove</button></div>`).join("")}
@@ -387,6 +396,7 @@
 
         <section class="ci-card">
           <h4>Label</h4>
+          ${cue.photo ? `<img src="${cue.photo}" alt="Photo of this cue" style="width:100%;border-radius:6px;display:block;margin-bottom:6px">` : ""}
           <label class="ci-line">Scene / part ${field("scene", cue.scene || "", 'placeholder="e.g. Act 1 — Opening"')}</label>
           <div class="ci-tags">${TAGS.map(c => `<button type="button" data-a="tag:${c}" class="${(cue.colourTag || "") === c ? "on" : ""}" style="--c:${c || "transparent"}" title="${c ? "Colour tag" : "No colour"}">${c ? "" : "∅"}</button>`).join("")}</div>
           <label class="ci-line ci-col">GO note <span class="ci-muted">shown big under GO while this cue is next</span>${field("goNote", cue.goNote || "", 'placeholder="e.g. first note of Vuelie"')}</label>

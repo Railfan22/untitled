@@ -62,9 +62,36 @@
       case "blackout":
         window.parseCommand?.("blackout");
         return say("blackout");
+      case "command":
+        window.parseCommand?.(command.text);
+        return say(command.text);
+      case "fader": case "flash":
+        if (window.LXLock && !window.LXLock.allows("fader")) return null;
+        return command.kind === "fader" ? window.LXFaders?.setFader(command.number, command.value) : window.LXFaders?.flashFader(command.number, command.on);
+      case "master": case "level": case "colour": case "list": case "macro": case "param":
+        return control(command);
       default:
         return null;
     }
+  }
+  // Levels and colours from other software, straight away (a fader sends its
+  // own steps). Not while the show is locked.
+  function control(c) {
+    if (["master", "level", "colour", "param"].includes(c.kind) && window.LXLock && !window.LXLock.allows("osc")) return null;
+    if (c.kind === "master") return window.LXFaders?.setGrand?.(Math.max(0, Math.min(100, c.value)));
+    if (c.kind === "list") return window.parseCommand?.(`${c.action} list ${c.number}`);
+    if (c.kind === "macro") return window.parseCommand?.(`macro ${c.number}`);
+    const ids = c.selected || c.kind === "param" ? [...(S().selected || [])] : c.light != null ? (S().fixtures || []).filter(f => Number(f?.fixtureNumber) === c.light).map(f => f.id) : window.LXToolCommands?.idsFrom(`group ${c.group}`) || [];
+    if (!ids.length) return say(c.selected || c.kind === "param" ? "no lights are selected" : c.light != null ? `there's no light ${c.light}` : `there's no group “${c.group}”`, "warn");
+    let values = null;
+    if (c.kind === "level") values = { intensity: Math.max(0, Math.min(100, c.value)) };
+    else if (c.kind === "param") values = { [c.key]: Math.max(0, Math.min(c.key === "intensity" ? 100 : 255, c.key === "intensity" ? c.value : Math.round(c.value * 2.55))) };
+    else if (c.hs) values = { hue: c.hs[0], sat: 100, light: 100 - c.hs[1] / 2 };
+    else if (c.rgb) values = window.LXGels?.colourOf({ hex: c.rgb.map(v => Math.round(v).toString(16).padStart(2, "0")).join("") });
+    else values = typeof cueColours === "object" && Object.hasOwn(cueColours, c.name) ? { ...cueColours[c.name] } : null;
+    if (!values) return say(`there's no colour “${c.name}”`, "warn");
+    window.LXStage.run(() => window.fadeFixtures?.(ids, values, 0));
+    window.renderFixtures?.();
   }
 
   // --------------------------------------------------------------- panel

@@ -120,7 +120,6 @@ function stopUsb(output) {
   const port = output.port;
   output.port = null;
   output.connected = false;
-  output.writing = false;
   if (port?.isOpen) {
     try { port.close(() => {}); } catch (_) {}
   }
@@ -141,17 +140,20 @@ function usbPath(device) {
 const OPEN_DMX_FRAME_MS = 25;
 
 async function sendOpenDMX(output) {
-  if (outputMode === 'BLIND' || !output.port?.isOpen || !output.port?.writable || output.writing) return false;
-  output.writing = true;
+  // What's in progress is kept on the port itself: a settings change makes a
+  // new output object, and a reconnect makes a new port.
+  const port = output.port;
+  if (outputMode === 'BLIND' || !port?.isOpen || !port.writable || port.sendingSince) return false;
+  port.sendingSince = Date.now();
   try {
-    await new Promise((resolve, reject) => output.port.set({ brk: true }, err => err ? reject(err) : resolve()));
+    await new Promise((resolve, reject) => port.set({ brk: true }, err => err ? reject(err) : resolve()));
     await new Promise(resolve => setTimeout(resolve, 1));
-    await new Promise((resolve, reject) => output.port.set({ brk: false }, err => err ? reject(err) : resolve()));
+    await new Promise((resolve, reject) => port.set({ brk: false }, err => err ? reject(err) : resolve()));
     const packet = Buffer.alloc(513);
     packet[0] = 0;
     frameFor(sourceUniverseFor(output)).copy(packet, 1);
     const started = Date.now();
-    await new Promise((resolve, reject) => output.port.write(packet, err => err ? reject(err) : output.port.drain(e2 => e2 ? reject(e2) : resolve())));
+    await new Promise((resolve, reject) => port.write(packet, err => err ? reject(err) : port.drain(e2 => e2 ? reject(e2) : resolve())));
     // Hold the port until the frame has gone down the wire (513 slots x 44us
     // = 22.6ms). The next frame begins with a break, and a break sent while
     // this one is still going out cuts it short: the lights read a broken
@@ -160,31 +162,128 @@ async function sendOpenDMX(output) {
     const left = OPEN_DMX_FRAME_MS - (Date.now() - started);
     if (left > 0) await new Promise(resolve => setTimeout(resolve, left));
     output.tx = (output.tx || 0) + 1;
+    port.failures = 0;
+    if (output.stuck) { output.stuck = false; usbBack(output); }
     return true;
   } catch (err) {
-    output.error = err?.message || String(err);
+    // A few failed frames in a row: the dongle has gone.
+    port.failures = (port.failures || 0) + 1;
+    if (port.failures >= 3) usbLost(port, err?.message || String(err));
     return false;
   } finally {
-    output.writing = false;
+    port.sendingSince = 0;
   }
+}
+
+// ------------------------------------------------------------- USB reconnect
+//
+// A USB DMX dongle can drop out mid-show: a knocked cable, a hub, the computer
+// waking up. It's opened again every second until it's back, and the console
+// page shows a warning meanwhile (js/multi-output.js).
+const USB_RETRY_MS = 1000;
+const USB_STALL_MS = 1500;
+const USB_OPEN_MS = 5000;
+
+// The output using a port now, or null if it has since been given up.
+const holderOf = port => [...outputs.values()].find(o => o.port === port) || null;
+const identityOf = p => (p?.vendorId ? { vendorId: p.vendorId, productId: p.productId || null, serialNumber: p.serialNumber || null } : null);
+const sameModel = (a, b) => Boolean(a && b && a.vendorId === b.vendorId && a.productId === b.productId);
+
+function usbLost(port, reason) {
+  const output = holderOf(port);
+  if (!output) return;
+  stopUsb(output);
+  if (!output.lostAt) {
+    output.lostAt = Date.now();
+    console.warn(`MULTI USB LOST → ${output.usbDevice}: ${reason}`);
+  }
+  output.error = reason;
+  output.lastTry = 0;
+  broadcastStatus();
+}
+
+function usbBack(output) {
+  output.error = null;
+  if (output.lostAt) console.log(`MULTI USB BACK → ${output.openedAs} after ${((Date.now() - output.lostAt) / 1000).toFixed(1)} s`);
+  output.lostAt = null;
+  broadcastStatus();
+}
+
+// Where an output's dongle is now. A dongle can get another name when it's
+// plugged into another socket, so it's known by its serial number, or failing
+// that by being the only one of its model that no other output is using.
+async function findUsb(output) {
+  const chosen = usbPath(output.usbDevice), id = output.usbId;
+  let ports = [];
+  try { ports = await SerialPort.list(); } catch (_) {}
+  ports = ports.map(p => ({ ...p, path: usbPath(p.path) }));
+  const here = ports.find(p => p.path === chosen);
+  if (!id || (here && (!identityOf(here) || (sameModel(id, here) && (!id.serialNumber || id.serialNumber === here.serialNumber))))) return { path: chosen, id: identityOf(here) || id || null };
+  const taken = new Set([...outputs.values()].filter(o => o !== output && o.protocol === 'usb' && o.enabled).flatMap(o => [o.port && o.openedAs, usbPath(o.usbDevice)]).filter(Boolean));
+  const free = [...new Map(ports.filter(p => sameModel(id, p) && !taken.has(p.path)).map(p => [p.path, p])).values()];
+  const found = (id.serialNumber && free.find(p => p.serialNumber === id.serialNumber)) || (free.length === 1 ? free[0] : null);
+  return { path: found ? found.path : chosen, id: identityOf(found) || id };
 }
 
 async function startUsb(output) {
   stopUsb(output);
   if (!output.enabled || !output.usbDevice) return;
-  const path = usbPath(output.usbDevice);
-  output.port = new SerialPort({ path, baudRate: 250000, dataBits: 8, stopBits: 2, parity: 'none', autoOpen: false });
-  output.port.on('error', err => { output.error = err?.message || String(err); output.connected = false; broadcastStatus(); });
-  output.port.on('close', () => { output.connected = false; broadcastStatus(); });
-  await new Promise((resolve, reject) => output.port.open(err => err ? reject(err) : resolve()));
+  output.lastTry = Date.now();
+  const { path, id } = await findUsb(output);
+  const port = new SerialPort({ path, baudRate: 250000, dataBits: 8, stopBits: 2, parity: 'none', autoOpen: false });
+  output.port = port;
+  output.openedAs = path;
+  // Unplugged, or a hub dropped it.
+  port.on('error', err => usbLost(port, err?.message || String(err)));
+  port.on('close', () => usbLost(port, 'unplugged'));
+  await new Promise((resolve, reject) => {
+    // An open that never answers would hold up every other output.
+    let late = false;
+    const timer = setTimeout(() => { late = true; reject(new Error('the USB device did not answer')); }, USB_OPEN_MS);
+    port.open(err => {
+      clearTimeout(timer);
+      if (late) { if (!err) try { port.close(() => {}); } catch (_) {} return; }
+      err ? reject(err) : resolve();
+    });
+  });
   output.connected = true;
-  output.error = null;
+  output.usbId = id;
   output.tx = 0;
+  // One that froze opens happily and may freeze again: it's back once it has
+  // taken a whole frame (sendOpenDMX).
+  if (!output.stuck) usbBack(output);
   const interval = Math.max(25, Math.round(1000 / output.refreshRate));
   // Each settings change makes a new output object; send the current one.
   output.timer = setInterval(() => { const current = outputs.get(output.id) || output; if (current.enabled) sendOpenDMX(current); }, interval);
   console.log(`MULTI USB CONNECTED → ${path} @ ${output.refreshRate}Hz universe ${output.universe}`);
 }
+
+async function openUsb(output) {
+  try { await startUsb(output); }
+  catch (err) {
+    stopUsb(output);
+    const error = err?.message || String(err);
+    if (error !== output.error) console.error(`MULTI USB OPEN ERROR → ${output.usbDevice}:`, error);
+    output.error = error;
+  }
+}
+
+function watchUsb() {
+  const now = Date.now();
+  for (const output of outputs.values()) {
+    if (output.protocol !== 'usb' || !output.enabled || !output.usbDevice) continue;
+    // A frame that never finished: the dongle is stuck, not unplugged.
+    if (output.connected && output.port?.sendingSince && now - output.port.sendingSince > USB_STALL_MS) { output.stuck = true; usbLost(output.port, 'it stopped taking data'); }
+    if (output.connected || output.retrying || now - (output.lastTry || 0) < USB_RETRY_MS) continue;
+    output.retrying = true;
+    // In line with settings changes, so the two never open a port at once.
+    configQueue = configQueue.then(async () => {
+      const current = outputs.get(output.id);
+      if (current?.protocol === 'usb' && current.enabled && !current.connected) { await openUsb(current); broadcastStatus(); }
+    }).catch(err => console.warn('MULTI USB RETRY:', err.message)).finally(() => { output.retrying = false; const current = outputs.get(output.id); if (current) current.retrying = false; });
+  }
+}
+const usbTimer = setInterval(watchUsb, 500);
 
 function startNetwork(output) {
   stopNetwork(output);
@@ -216,18 +315,19 @@ async function configureOutput(config) {
     priority: clamp(config.priority, 0, 200, 100),
     connected: previous?.connected || false, error: null,
     port: previous?.port || null, timer: previous?.timer || null, networkTimer: previous?.networkTimer || null,
-    writing: false, tx: previous?.tx || 0
+    tx: previous?.tx || 0,
+    usbId: config.usbId || (previous?.usbDevice === config.usbDevice ? previous?.usbId : null) || null
   };
   const usbChanged = previous && (previous.protocol !== protocol || previous.usbDevice !== output.usbDevice || previous.refreshRate !== output.refreshRate || previous.universe !== output.universe);
   outputs.set(id, output);
   if (protocol === 'usb') {
     stopNetwork(output);
-    if (output.enabled && (!previous?.connected || usbChanged)) {
-      try { await startUsb(output); } catch (err) { output.error = err?.message || String(err); output.connected = false; stopUsb(output); console.error(`MULTI USB OPEN ERROR → ${output.usbDevice}:`, output.error); }
-    } else if (!output.enabled) stopUsb(output);
-    else if (previous?.connected && previous.refreshRate !== output.refreshRate) { stopUsb(output); try { await startUsb(output); } catch (err) { output.error = err?.message || String(err); } }
+    if (!output.enabled || previous?.usbDevice !== output.usbDevice) { output.lostAt = null; output.stuck = false; }
+    if (!output.enabled) stopUsb(output);
+    else if (!previous?.connected || usbChanged) await openUsb(output);
   } else {
     stopUsb(output);
+    output.lostAt = null;
     if (!output.enabled) stopNetwork(output);
     else if (!previous || !previous.networkTimer) startNetwork(output);
     else sendNetwork(output);
@@ -282,7 +382,7 @@ function sendNetwork(output) {
 }
 
 function statusFor(output) {
-  return { id: output.id, protocol: output.protocol, universe: output.universe, source: sourceUniverseFor(output), lit: frameFor(sourceUniverseFor(output)).some(v => v > 0), target: output.target || '', local: Boolean(output.local), usbDevice: output.usbDevice || '', enabled: output.enabled, connected: output.protocol === 'usb' ? Boolean(output.connected) : Boolean(output.enabled && udpReady), error: output.error || null, refreshRate: output.refreshRate, networkRefreshRate: output.protocol === 'usb' ? null : NETWORK_REFRESH_RATE, tx: output.tx || 0 };
+  return { id: output.id, protocol: output.protocol, universe: output.universe, source: sourceUniverseFor(output), lit: frameFor(sourceUniverseFor(output)).some(v => v > 0), target: output.target || '', local: Boolean(output.local), usbDevice: output.usbDevice || '', enabled: output.enabled, connected: output.protocol === 'usb' ? Boolean(output.connected) : Boolean(output.enabled && udpReady), error: output.error || null, lostAt: output.lostAt || null, usbId: output.usbId || null, openedAs: output.connected ? output.openedAs || null : null, refreshRate: output.refreshRate, networkRefreshRate: output.protocol === 'usb' ? null : NETWORK_REFRESH_RATE, tx: output.tx || 0 };
 }
 
 function broadcastStatus() {
@@ -516,6 +616,7 @@ const keepAliveTimer = setInterval(() => {
 
 async function shutdown() {
   clearInterval(keepAliveTimer);
+  clearInterval(usbTimer);
   clearInterval(statusTimer);
   clearInterval(logTimer);
   clearInterval(announceTimer);

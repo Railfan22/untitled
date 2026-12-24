@@ -74,10 +74,15 @@
   // Every value keeps its own timing and start, so a main cue can be taking one
   // back while the list's own cue is still fading another in.
   function animate(list, timing, done) {
-    const run = runOf(list), start = performance.now();
+    const run = runOf(list); let start = performance.now();
     window.LXClock.cancel(run.frame);
+    let was = start;
     const step = now => {
       let moving = false;
+      // The rate master and freeze (js/playback-master.js) move the starts instead of the clock.
+      const late = Math.max(0, now - was) * (1 - (window.LXPace?.speed() ?? 1));
+      was = Math.max(was, now);
+      if (late) { start += late; run.values.forEach(keys => { for (const k of Object.values(keys)) if (k.p < 1) k.start += late; }); }
       run.values.forEach((keys, id) => {
         for (const [key, k] of Object.entries(keys)) {
           if (k.p < 1) {
@@ -115,6 +120,8 @@
     return window.LXStage.run(() => {
       const run = runOf(list);
       clearTimeout(run.timer);
+      if (window.LXPace?.frozen()) window.LXPace.freeze(false, true);
+      if (forceFade == null && window.LXPace?.timesOff()) forceFade = 0;
       const timing = window.cueTiming(cue, forceFade);
       const target = look(list, index);
       run.index = index;
@@ -137,7 +144,8 @@
   function follow(list, cue, when) {
     if (!cue.followEnabled || (cue.followMode === "go" ? "go" : "complete") !== when) return;
     const run = runOf(list);
-    run.timer = setTimeout(() => { if (list.cues[run.index] === cue) next(list, true); }, Math.max(0, Number(cue.follow) || 0) * 1000);
+    const fire = () => { if (window.LXPace?.frozen()) run.timer = setTimeout(fire, 100); else if (list.cues[run.index] === cue) next(list, true); };
+    run.timer = setTimeout(fire, Math.max(0, Number(cue.follow) || 0) * 1000);
   }
 
   // The cue after the one playing: its link (looping), else the next enabled one.

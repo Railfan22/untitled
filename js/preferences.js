@@ -26,7 +26,7 @@
     corners: "rounded",        // rounded | square
     motion: true,              // animations
     panelLabels: true,         // the small "01 · SELECT" labels on panels
-    fixtureDetail: true,       // address/level line in the fixture list
+    fixtureDetail: true,       // colour and level in the fixture list
     cueDetail: true,           // fade times in the cue stack
     // Layout
     sidebar: "icons",          // icons (expand on hover) | labels
@@ -329,7 +329,7 @@
 
     host.appendChild(panel("interface", "prefDetail", "Detail", "APPEARANCE",
       row("Panel labels", "The small numbers and captions in panel headers (01, SELECT, LIVE ENGINE…).", onOff("panelLabels")) +
-      row("Fixture details", "Universe, address, level and output beside each fixture in the list.", onOff("fixtureDetail")) +
+      row("Fixture details", "Colour and level beside each fixture in the list.", onOff("fixtureDetail")) +
       row("Cue details", "Fade and follow times beside each cue.", onOff("cueDetail"))));
 
     host.appendChild(panel("interface", "prefMagic", "Magic Sheet", "APPEARANCE",

@@ -18,6 +18,30 @@ T.suite("Live control and safety", test => {
     ok(before.every((v, i) => v === State.dmx[i]), "the look changed after blackout was cleared");
   });
 
+  test("a USB dongle that drops out: a warning, then it clears by itself", async () => {
+    const RealSocket = window.WebSocket, tier = window.__licenseTier; let page = null;
+    const kept = localStorage.getItem("lighting-multi-outputs");
+    window.WebSocket = class { static CONNECTING = 0; static OPEN = 1; constructor(url) { this.url = url; this.readyState = 0; if (url.includes("8084")) page = this; setTimeout(() => { this.readyState = 1; this.onopen?.({}); }); } send() {} close() {} addEventListener() {} removeEventListener() {} };
+    try {
+      window.__licenseTier = "live";
+      await until(() => page?.onmessage && page.readyState === 1, "the page never connected to the output service", 6000);
+      // Chosen on the Settings page, as you would.
+      const choose = async (what, value) => { const el = document.querySelector(`.multi-output-card ${what}`); el.value = value; same(el.value, value, what); el.dispatchEvent(new Event("change")); await wait(20); };
+      const saved = () => JSON.parse(localStorage.getItem("lighting-multi-outputs"))[0], output = saved();
+      page.onmessage({ data: JSON.stringify({ type: "MULTI_USB_PORTS", ports: [{ path: "/dev/cu.test", manufacturer: "FTDI" }] }) });
+      await choose(".multi-protocol", "usb"); await choose(".multi-usb", "/dev/cu.test");
+      const tell = more => page.onmessage({ data: JSON.stringify({ type: "MULTI_OUTPUT_STATUS", outputs: [{ id: output.id, protocol: "usb", usbDevice: "/dev/cu.test", enabled: true, connected: true, lostAt: null, error: null, ...more }] }) });
+      const strip = () => document.getElementById("lxStrip")?.textContent || "";
+      tell({ usbId: { vendorId: "0403", productId: "6001", serialNumber: "S1" } }); same(strip(), ""); same(saved().usbId.serialNumber, "S1", "it remembers which dongle");
+      tell({ connected: false, error: "No such file or directory" }); same(strip(), "", "never connected: no alarm");
+      tell({ connected: false, lostAt: Date.now() - 5000, error: "unplugged" }); ok(/USB DMX LOST 5 s ago/.test(strip()), strip());
+      tell({}); same(strip(), "", "back again");
+      page.onmessage({ data: JSON.stringify({ type: "MULTI_USB_PORTS", ports: [] }) }); // unplugged, and another setting changed
+      await choose(".multi-rate", "30"); same([saved().usbDevice, saved().usbId?.serialNumber], ["/dev/cu.test", "S1"], "the choice is kept");
+      await choose(".multi-protocol", "artnet"); await choose(".multi-target", output.target);
+    } finally { window.__licenseTier = tier; window.WebSocket = RealSocket; localStorage.setItem("lighting-multi-outputs", kept); page?.onclose?.({}); }
+  });
+
   test("each universe's levels go to the output service, and only with a licence for live output", async () => {
     const sent = [];
     const RealSocket = window.WebSocket;
@@ -89,7 +113,7 @@ T.suite("Live control and safety", test => {
     const send = (...bytes) => window.LXMidiMap.receive(new Uint8Array(bytes));
     const frame = () => wait(120);
     // As when the window is minimised: the screen isn't being redrawn.
-    const redraw = window.requestAnimationFrame; window.requestAnimationFrame = () => 1;
+    const redraw = window.requestAnimationFrame; const held = []; window.requestAnimationFrame = fn => held.push(fn);
     try {
       maps.push({ id: "a", kind: "cc", channel: 0, number: 1, input: "any", mode: "absolute", action: { type: "lights", lights: "1", attr: "intensity" } },
         { id: "b", kind: "cc", channel: 0, number: 2, input: "any", mode: "absolute", action: { type: "grand" } },
@@ -101,7 +125,7 @@ T.suite("Live control and safety", test => {
       send(0xb0, 2, 0); await frame(); same(levels(), [0, 0], "grand master down"); send(0xb0, 2, 127); await frame(); same(levels(), [0, 100]);
       send(0xb0, 3, 10); await frame(); near(levels()[0], 10, 1, "encoder up 10"); send(0xb0, 3, 125); await frame(); near(levels()[0], 7, 1, "encoder down 3");
       send(0xb0, 4, 0); await frame(); same(rgb(1), [255, 0, 0], "colour knob on a white light");
-    } finally { window.requestAnimationFrame = redraw; maps.splice(0, maps.length, ...kept); }
+    } finally { window.requestAnimationFrame = redraw; held.forEach(fn => redraw(fn)); maps.splice(0, maps.length, ...kept); }
   });
 
   test("timecode fires each cue at its time, and locating puts up the right one", () => prefs({ tcSource: "mtc", tcTrigger: true, tcJump: "snap" }, async () => {

@@ -35,6 +35,12 @@ window.T = (() => {
     window.stopChase?.(false);
     window.stopCueTimers?.();
     window.LXMoveInBlack?.stop();
+    if (window.LXSelect?.flashing()) parseCommand("flash off");
+    if (window.LXSelect?.staging()) parseCommand("staging off");
+    if (window.LXPace?.timesOff()) parseCommand("times on");
+    if (window.LXPace?.learning()) parseCommand("learn alerts off");
+    if (window.LXPatchTools?.checking()) parseCommand("check off");
+    window.LXPace?.freeze(false, true); window.LXPace?.setRate(100, true);
     State.cues = []; State.currentCue = -1; State.nextCue = null;
     State.chases = []; State.groups = []; State.palettes = []; State.targets = []; State.savedEffects = {};
     State.faders = null;

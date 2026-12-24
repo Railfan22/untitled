@@ -125,7 +125,7 @@
     });
   }
 
-  function syncRGBW(fixtures) {
+  function syncRGBW(fixtures, live = false) {
     const card = $("rgbwGroup");
     if (!card) return;
     const rgb = fixtures.some(hasRGB), w = fixtures.some(hasW);
@@ -140,6 +140,7 @@
     for (const [k, v] of Object.entries(values)) {
       const input = card.querySelector(`[data-rgbw-input="${k}"]`);
       if (!input || input === document.activeElement && input.matches(":active")) continue;
+      if (live && input.closest(".lx-notset")) continue; // stays at the bottom
       if (Number(input.value) !== v) input.value = String(v);
       const out = card.querySelector(`[data-rgbw-val="${k}"]`);
       if (out.textContent !== String(v)) out.textContent = String(v);
@@ -246,7 +247,10 @@
   }, true);
   document.addEventListener("pointerdown", e => {
     const el = e.target.closest?.("#xyGroup, #colourGroup");
-    if (el) { touched.set(el, performance.now()); el.classList.remove("lx-notset"); }
+    if (!el) return;
+    // The wheel sets the red, green and blue faders too.
+    const moved = [el, ...(el.id === "colourGroup" ? document.querySelectorAll('#rgbwGroup [data-lx-keys="hue,sat,light"]') : [])];
+    moved.forEach(x => { touched.set(x, performance.now()); x.classList.remove("lx-notset"); });
   }, true);
 
   // ------------------------------------------------------ insert a cue
@@ -332,13 +336,30 @@
       .lx-notset .colour-swatch{background:repeating-linear-gradient(135deg,#141c20 0 6px,#0e1519 6px 12px)!important;box-shadow:none!important}
       .lx-notset .xy-pad{opacity:.55}
       .dynamic-field.lx-notset .dynamic-field-label{color:#6f7d7a}
-      #rgbwGroup .dynamic-field{display:grid;grid-template-columns:52px minmax(0,1fr) 34px;align-items:center;gap:8px}
+      /* One height with or without "Not set", so the wheel never shifts under the mouse. */
+      #rgbwGroup .dynamic-field{flex:none;height:16px;display:grid;grid-template-columns:52px minmax(0,1fr) 34px;align-items:center;gap:8px}
       #rgbwGroup .dynamic-field.lx-notset{grid-template-columns:52px minmax(0,1fr) auto}
     `;
     document.head.appendChild(style);
   }
 
+  // The colour faders follow the wheel (or a fade) every frame. Nothing is touched
+  // while the colour is still, or while they're off screen.
+  let lastMix = "";
+  function frame() {
+    requestAnimationFrame(frame);
+    const card = $("rgbwGroup");
+    if (!card || !card.offsetParent) return;
+    const f = activeFixture(), st = f && window.ensureFixtureState?.(f.id);
+    if (!st) return;
+    const mix = [f.id, st.hue, st.sat, st.light, st.w, st.mixW].join();
+    if (mix === lastMix) return;
+    lastMix = mix;
+    syncRGBW(selectedFixtures(), true);
+  }
+
   function boot() {
+    requestAnimationFrame(frame);
     injectStyles();
     installInspectorButton();
     buildRGBW();

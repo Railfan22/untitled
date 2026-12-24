@@ -218,6 +218,9 @@
       snapshots: cloneValue(state.snapshots || []),
       sheets: cloneValue(state.sheets || []),
       parked: cloneValue(state.parked || []),
+      timedEvents: cloneValue(state.timedEvents || []),
+      pixelMaps: cloneValue(state.pixelMaps || []),
+      lampControl: cloneValue(state.lampControl || {}),
       // The FLX file this show came from (js/zos-import.js): Save as FLX writes into it.
       zos: state.zos && state.zos.data ? { ...state.zos } : null,
       fixtureStates: state.fixtureStates instanceof Map ? [...state.fixtureStates.entries()].map(([id, value]) => [id, cloneValue(value)]) : [],
@@ -360,11 +363,13 @@
     // The Song Timeline's track: its name, length and waveform (the audio stays on each Mac).
     state.song = show.song && typeof show.song === "object" && Number(show.song.duration) > 0 ? show.song : null;
     state.targets = Array.isArray(show.targets) ? show.targets : [];
-    for (const key of ["cueLists", "macros", "snapshots", "sheets", "parked"]) state[key] = Array.isArray(show[key]) ? show[key] : [];
+    for (const key of ["cueLists", "macros", "snapshots", "sheets", "parked", "timedEvents", "pixelMaps"]) state[key] = Array.isArray(show[key]) ? show[key] : [];
+    state.lampControl = show.lampControl && typeof show.lampControl === "object" ? show.lampControl : {};
     state.captured = new Set();
     state.paletteRefs = null;
     state.zos = show.zos && typeof show.zos === "object" && typeof show.zos.data === "string" ? show.zos : null;
     state.current = show.current && typeof show.current === "object" ? cloneValue(show.current) : {};
+    window.LXZos?.fillTemperatures?.();
     state.selectedFixtureId = show.selectedFixtureId ?? null;
     state.currentCue = Number.isInteger(show.currentCue) ? show.currentCue : -1;
     state.currentChase = -1;
@@ -440,7 +445,7 @@ try { window.initFixtureStates?.(); } catch (_) {}
   const showName = file => String(file || "").split(/[\\/]/).pop().replace(/\.json$/i, "");
   // What was last saved or opened, to tell whether there are unsaved changes.
   let savedKey = "";
-  const showKey = () => { const x = snapshotShow(); return JSON.stringify([x.fixtures, x.groups, x.cues, x.chases, x.savedEffects, x.palettes, x.targets, x.cueLists, x.macros, x.snapshots, x.sheets, x.parked]); };
+  const showKey = () => { const x = snapshotShow(); return JSON.stringify([x.fixtures, x.groups, x.cues, x.chases, x.savedEffects, x.palettes, x.targets, x.cueLists, x.macros, x.snapshots, x.sheets, x.parked, x.timedEvents, x.pixelMaps, x.lampControl]); };
   function markSaved() { try { savedKey = showKey(); } catch (_) { savedKey = ""; } }
   function isDirty() {
     const st = window.State || {};

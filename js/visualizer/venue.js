@@ -13,6 +13,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { liveTexture } from "./live-video.js";
 import { person } from "./people.js";
 import { detailed } from "./surfaces.js";
+import { buildTape } from "./tape.js";
 
 // --- What can go in the venue ---------------------------------------------
 
@@ -23,6 +24,7 @@ export const KINDS = {
   bar: { label: "Lighting bar", group: "Rigging", icon: "━", hang: true, defaults: { w: 10, y: 7, color: "#55585e", material: "metal" }, fields: [["w", "Length", 0.1, 0.5, 40]] },
   truss: { label: "Truss", group: "Rigging", icon: "▦", hang: true, defaults: { w: 8, size: 0.29, shape: "box", y: 7, color: "#c9cdd2", material: "metal" }, fields: [["w", "Length", 0.1, 0.5, 40], ["size", "Truss size", 0.01, 0.2, 0.9], ["shape", "Type", [["box", "Box truss"], ["lattice", "Roof lattice beam"]]]] },
   boom: { label: "Boom", group: "Rigging", icon: "┃", hang: true, defaults: { h: 3, y: 1, color: "#2a2b2e", material: "metal" }, fields: [["h", "Height", 0.1, 0.5, 8]] },
+  tape: { label: "LED tape", group: "LED tape", icon: "⋯", defaults: { map: 1, w: 1, h: 2, y: 2, shape: "straight", glow: 1, color: "#141416", material: "matte" }, fields: [["map", "Pixels number", 1, 1, 999], ["w", "Length", 0.05, 0.05, 60], ["h", "Height (grid, arch)", 0.05, 0.05, 20], ["shape", "Shape", [["straight", "Straight, or a grid"], ["arch", "Arch: up, across, down"]]], ["glow", "Brightness", 0.1, 0, 3]] },
   drape: { label: "Drape (leg, border, blacks)", group: "Drapes & surfaces", icon: "▥", defaults: { w: 2, h: 7, y: 1, color: "#08080a", material: "velvet", folds: 1 }, fields: [["w", "Width", 0.1, 0.2, 30], ["h", "Height", 0.1, 0.2, 15], ["folds", "Folds", [["1", "Pleated"], ["0", "Flat"]]]] },
   cyc: { label: "Cyclorama", group: "Drapes & surfaces", icon: "▭", defaults: { w: 11, h: 7, y: 1, color: "#e8eaee", material: "matte" }, fields: [["w", "Width", 0.1, 1, 30], ["h", "Height", 0.1, 1, 15]] },
   gauze: { label: "Gauze (scrim)", group: "Drapes & surfaces", icon: "░", defaults: { w: 11, h: 7, y: 1, color: "#1d1d20", material: "matte", opacity: 0.3 }, fields: [["w", "Width", 0.1, 1, 30], ["h", "Height", 0.1, 1, 15], ["opacity", "See-through", 0.05, 0.05, 0.95]] },
@@ -49,7 +51,7 @@ export const KINDS = {
 };
 // Kinds that can show a picture (a painted cloth, a backdrop, a photo of the set).
 export const PICTURE_KINDS = new Set(["flat", "cyc", "drape", "gauze", "screen", "box"]);
-export const KIND_GROUPS = ["Rigging", "Drapes & surfaces", "Scenery", "Furniture", "People", "Sound", "Audience"];
+export const KIND_GROUPS = ["Rigging", "LED tape", "Drapes & surfaces", "Scenery", "Furniture", "People", "Sound", "Audience"];
 export const MATERIALS = [["matte", "Matte"], ["satin", "Satin"], ["gloss", "Gloss"], ["metal", "Metal"], ["wood", "Wood"], ["velvet", "Velvet"], ["mirror", "Mirror"]];
 
 // --- The default venue: the theatre the visualiser always had --------------
@@ -451,6 +453,7 @@ export function buildItem(item, venue, loadModel) {
   group.userData.venueId = item.id;
   placeObject(group, item);
   const solids = [];
+  let tape = null;
   const mat = surface(item.color, item.material);
   const add = (object, { solid = true, cast = true } = {}) => {
     object.traverse(o => {
@@ -471,6 +474,9 @@ export function buildItem(item, venue, loadModel) {
       mesh(pipe, mat, { solid: false, cast: false });
       break;
     }
+    case "tape":
+      tape = buildTape(item, add);
+      break;
     case "truss":
       mesh(item.shape === "lattice" ? latticeGeometry(item.w, item.size) : trussGeometry(item.w, item.size), mat, { solid: false, cast: true });
       break;
@@ -587,5 +593,5 @@ export function buildItem(item, venue, loadModel) {
       break;
   }
   group.visible = !item.hidden;
-  return { group, solids: item.hidden ? [] : solids };
+  return { group, tape, solids: item.hidden ? [] : solids };
 }

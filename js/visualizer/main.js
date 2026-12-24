@@ -24,6 +24,7 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { lightTape, setTapes } from "./tape.js";
 import { buildTheatre, defaultHanging, hangsOn, snapToBar, ROOM, STAGE, STAGE_TOP } from "./theatre.js";
 import { KINDS, defaultVenue, normaliseVenue, onPictureReady } from "./venue.js";
 import { createBuilder } from "./builder.js";
@@ -565,6 +566,7 @@ function update() {
       stageLight.b += model.state.rgb[2] * k;
     }
   }
+  for (const entry of theatre.items.values()) if (entry.tape) lightTape(entry.tape, dmx, gain, shared.lightScale);
   if (s.work) stageLight.r += 0.05, stageLight.g += 0.05, stageLight.b += 0.055;
   // Bounce: lux everywhere = reflected lumens / (room area x (1 - reflectance)).
   // Mostly up from the floor, a little from above.
@@ -1317,6 +1319,12 @@ window.addEventListener("message", event => {
       }
       break;
     }
+    case "TAPES": {
+      setTapes(message.tapes);
+      const venue = layout.venue || theatre.venue(), changed = venue.items.filter(i => i.kind === "tape").map(i => i.id);
+      if (changed.length) { theatre.apply(venue, { changed }); if (builder.active) builder.refresh(); }
+      break;
+    }
     case "DMX_UPDATE": {
       const data = message.dmx;
       dmx = data instanceof Uint8Array ? data : Uint8Array.from(Array.isArray(data) ? data : []);
@@ -1345,6 +1353,9 @@ window.addEventListener("message", event => {
       break;
     case "CONSOLE_MODE":
       $("blind").hidden = message.mode !== "BLIND";
+      break;
+    case "THUMBNAIL":
+      send({ type: "VIZ_THUMBNAIL", id: message.id, image: capture.thumbnail(message.width) });
       break;
     case "VIZ_COMMAND":
       send({ type: "VIZ_REPLY", id: message.id, text: vizCommand(String(message.action || ""), message.arg) });
@@ -1394,6 +1405,7 @@ function vizCommand(action, arg) {
     }
     case "from light": $("fromLight").click(); return "Looking from the selected light";
     case "rig": return rig.run(arg) ?? `The visualiser doesn't know “${arg}”`;
+    case "tape": return builder.addTape(Number(arg));
     case "bar": setBarHidden(on(arg) === false ? true : on(arg) === true ? false : !document.body.classList.contains("bar-hidden")); return document.body.classList.contains("bar-hidden") ? "Toolbar hidden" : "Toolbar shown";
     default: return `The visualiser doesn't know “${action}”`;
   }

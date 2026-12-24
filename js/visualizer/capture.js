@@ -31,6 +31,18 @@ export function createCapture({ renderer, renderNow, mainRect, keepDrawing, say 
     return name;
   }
 
+  // A small one for the console, to keep with a cue (js/cue-photos.js).
+  function thumbnail(width) {
+    renderNow();
+    const m = mainRect(), pr = renderer.getPixelRatio(), out = document.createElement("canvas");
+    out.width = Math.max(64, Math.min(960, Math.round(width) || 480)); out.height = Math.round(out.width * 9 / 16);
+    // The middle of the view, 16:9.
+    const w = Math.min(m.w, m.h * 16 / 9), h = w * 9 / 16;
+    const ctx = out.getContext("2d"); ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(renderer.domElement, (m.x + (m.w - w) / 2) * pr, (m.y + (m.h - h) / 2) * pr, w * pr, h * pr, 0, 0, out.width, out.height);
+    return out.toDataURL("image/jpeg", 0.75);
+  }
+
   let recorder = null, chunks = [], started = 0, timer = null, tape = null, track = null, frames = 0;
   // Called after every frame the visualiser draws.
   function afterRender() {
@@ -97,5 +109,5 @@ export function createCapture({ renderer, renderNow, mainRect, keepDrawing, say 
 
   document.getElementById("pictureButton")?.addEventListener("click", picture);
   document.getElementById("recordButton")?.addEventListener("click", () => (recorder ? stop() : start()));
-  return { picture, start, stop, afterRender, recording: () => Boolean(recorder), stats: () => ({ frames, chunks: chunks.length, bytes: chunks.reduce((n, c) => n + c.size, 0), state: recorder?.state }) };
+  return { picture, thumbnail, start, stop, afterRender, recording: () => Boolean(recorder), stats: () => ({ frames, chunks: chunks.length, bytes: chunks.reduce((n, c) => n + c.size, 0), state: recorder?.state }) };
 }

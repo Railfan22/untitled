@@ -499,56 +499,12 @@ function coreParseCommand(cmd){
   else if(c==='all 75')applyLevel(75),log('All @ 75%','ok');
   else if(c==='reset'){State.current={intensity:100,hue:0,sat:0,light:100,mixW:1,strobe:0,master:100,pan:128,tilt:128};updateDMX?.();return log('Reset to default','ok');}
   else if(c==='status')return log(`Selected: ${State.selected.size} | Groups: ${State.groups.length} | Cues: ${State.cues.length}`,'ok');
-  else if(c==='list groups')return log(State.groups.map(g=>g.name).join(', ')||'No groups saved','ok');
   else if(c==='list cues')return log(State.cues.map((q,i)=>q?`${window.cueLabel(i)}: ${q.name||'Cue'} (${q.fade??800}ms${q.followEnabled?' · Follow '+(q.follow??0)+'s':''})`:`${i+1}: [empty]`).join(', ')||'No cues saved','ok');
   else {
     const namedGrp=State.groups.find(x=>String(x.name).toLowerCase()===c);
     if(namedGrp){const found=selectGroup(namedGrp);return log(`Selected "${namedGrp.name}": ${found}/${namedGrp.members.length}`,'ok');}
 
-    // Named groups: "group = front whites 1,3,5", "group front whites = 1 thru 6",
-    // or with no numbers, the fixtures that are selected now.
-    if(!/^group\s+\d+\s*=/.test(c)&&(g=c.match(/^group\s*=\s*(.+)$/)||c.match(/^group\s+(.+?)\s*=\s*(.*)$/))){
-      let name,list;
-      if(g[2]!==undefined){name=g[1];list=g[2];}
-      else{const m=g[1].match(/^(.*?)\s*((?:\d+(?:\s*(?:thru|through|-|–|>)\s*\d+)?[\s,]*)+)$/);name=m&&/\D/.test(m[1])?m[1]:g[1];list=m&&/\D/.test(m[1])?m[2]:'';}
-      name=String(name).trim().replace(/^["']|["']$/g,'');
-      if(!name)return log('Give the group a name: group = front whites 1,3,5','warn');
-      let members=parseSelection(String(list).replace(/>/g,'-').replace(/,\s*,+/g,','));
-      if(!list.trim()){
-        const byId=new Map((State.fixtures||[]).map(f=>[f.id,f]));
-        members=[...(State.selected||[])].map(id=>Number(byId.get(id)?.fixtureNumber)).filter(Number.isFinite).sort((a,b)=>a-b);
-        if(!members.length)return log(`Select some fixtures first, or list them: group = ${name} 1,3,5`,'warn');
-      }
-      if(!members.length)return log('No valid fixture numbers','warn');
-      const title=name.replace(/\b\w/g,ch=>ch.toUpperCase());
-      const existing=State.groups.find(x=>String(x.name).toLowerCase()===name.toLowerCase());
-      existing?existing.members=members:State.groups.push({name:title,members});
-      renderGroups?.();return log(`Group "${existing?.name||title}" ${existing?'updated':'saved'}: ${members.join(', ')}`,'ok');
-    }
-    if(g=c.match(/^group\s+(\d+)\s*=\s*(.+)$/)){
-      const num=Number(g[1]),members=parseSelection(g[2]);
-      if(!members.length)return log('No valid fixture numbers','warn');
-      const existing=State.groups.find(x=>x.name===`Group ${num}`);
-      existing?existing.members=members:State.groups.push({name:`Group ${num}`,members});
-      renderGroups?.();return log(`Group ${num} saved: ${members.join(', ')}`,'ok');
-    }
-    if(g=c.match(/^group\s+(\d+)\s+name\s+(.+)$/)){
-      const num=Number(g[1]),name=g[2].trim(),grp=State.groups.find(x=>x.name===`Group ${num}`);
-      if(!grp)return log(`Group ${num} not found — create it first`,'warn'); if(!name)return log('Name cannot be empty','warn');
-      grp.name=name;renderGroups?.();return log(`Group ${num} renamed → "${name}"`,'ok');
-    }
-    if(g=c.match(/^delete\s+group\s+(.+)$/)){
-      const name=g[1].trim(),idx=State.groups.findIndex(x=>String(x.name).toLowerCase()===name.toLowerCase()||x.name===`Group ${name}`);
-      if(idx<0)return log(`Group "${name}" not found`,'warn');State.groups.splice(idx,1);renderGroups?.();return log(`Deleted group: ${name}`,'ok');
-    }
-    if(g=c.match(/^group\s+(\d+)$/)){
-      const name=`Group ${g[1]}`,grp=State.groups.find(x=>x.name===name);
-      if(!grp)return log(`${name} not defined`,'warn');const found=selectGroup(grp);if(!found)return log('No fixtures found — check patch numbers','warn');
-      setIntensityUI(State.current.intensity??100);return log(`Selected ${name}: ${found}/${grp.members.length}`,'ok');
-    }
-    if(g=c.match(/^group\s+(\d+)\s+at\s+(\d+\.?\d*)$/)){
-      const grp=State.groups.find(x=>x.name===`Group ${g[1]}`);if(!grp)return log('Group not found','warn');selectGroup(grp);const v=Math.max(0,Math.min(100,Number(g[2])));applyLevel(v);return log(`Group ${g[1]} @ ${v}%`,'ok');
-    }
+    // Making, changing and selecting groups is js/group-commands.js.
     if(g=c.match(/^group\s+(\d+)\s+colou?r\s+(\w+)$/)){
       const grp=State.groups.find(x=>x.name===`Group ${g[1]}`),col=cueColours[g[2]];if(!grp)return log('Group not found','warn');if(!col)return log(`Unknown colour: ${g[2]}`,'warn');selectGroup(grp);applyColour(col);return log(`Group ${g[1]} → ${g[2]}`,'ok');
     }

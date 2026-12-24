@@ -80,7 +80,9 @@
           if (m.type === "MULTI_OUTPUT_STATUS") {
             const byId = new Map((m.outputs || []).map(o => [o.id, o]));
             outputs.forEach(o => { const s = byId.get(o.id); if (s) o.__status = s; });
+            rememberDongles();
             renderStatuses();
+            usbAlarm();
             window.dispatchEvent(new CustomEvent("multi-output-status", { detail: m }));
           }
         } catch (_) {}
@@ -88,6 +90,38 @@
       socket.onclose = () => { socket = null; reconnectTimer = setTimeout(connect, 1500); };
       socket.onerror = () => {};
     } catch (_) { reconnectTimer = setTimeout(connect, 1500); }
+  }
+
+  // Which dongle it is, kept with the output, so it's found again in another
+  // USB socket, even after Light Spark has been closed.
+  function rememberDongles() {
+    let changed = false;
+    for (const o of outputs) {
+      const id = o.protocol === "usb" && o.__status?.connected && o.__status.usbDevice === o.usbDevice && o.__status.usbId;
+      if (id && JSON.stringify(id) !== JSON.stringify(o.usbId)) { o.usbId = id; changed = true; }
+    }
+    if (changed) save();
+  }
+
+  const usbTrouble = e => /no such file|ENOENT|not found|cannot find|unplugged|ENXIO|not configured|disconnected|Port is not open/i.test(e || "") ? "it isn't plugged in" : /busy|lock|access denied|EACCES|permission/i.test(e || "") ? "another app is using it" : e || "it isn't plugged in";
+
+  // A dongle that was working and dropped out: say so where it can't be
+  // missed, and say when it's back.
+  const lostSince = new Map();
+  function usbAlarm() {
+    let since = 0;
+    for (const o of outputs) {
+      const s = o.__status, lost = o.protocol === "usb" && o.enabled && s?.lostAt && canPhysicalOutput();
+      if (lost) {
+        if (!lostSince.has(o.id)) { lostSince.set(o.id, s.lostAt); window.log?.("USB DMX lost. Check the cable: it reconnects by itself", "error"); requestUsbPorts(); }
+        since = Math.min(since || s.lostAt, s.lostAt);
+      } else if (lostSince.has(o.id)) {
+        if (o.enabled && s?.connected) window.log?.(`USB DMX is back after ${((Date.now() - lostSince.get(o.id)) / 1000).toFixed(1)} s`, "ok");
+        lostSince.delete(o.id); requestUsbPorts();
+      }
+    }
+    const secs = Math.max(0, Math.round((Date.now() - since) / 1000));
+    window.LXPace?.strip("usb", since ? `USB DMX LOST${secs > 1 ? ` ${secs} s ago` : ""}. Check the cable, it reconnects by itself` : "", [], "red");
   }
 
   function canPhysicalOutput() {
@@ -111,7 +145,7 @@
   function patchUniverseFrames() {
     const frames = {};
     const fixtures = Array.isArray(window.State?.fixtures) ? window.State.fixtures : [];
-    const dmx = window.State?.dmx;
+    const dmx = window.LXRig?.wire(window.State?.dmx) || window.State?.dmx;
     if (!(dmx instanceof Uint8Array) && !Array.isArray(dmx)) return frames;
     const getDef = window.getFixtureDefinition || (f => window.FixtureLibrary?.[f?.name]);
     // window.State.dmx spans every patch universe end-to-end (see js/dmx.js),
@@ -134,10 +168,15 @@
       if (!frames[universe]) frames[universe] = new Array(512).fill(0);
       for (let i=0;i<channels && base+i<512;i++) frames[universe][base+i]=Number(dmx[globalBase+i])&255;
     }
+    // LED tape isn't patched as lights (js/pixel-map.js).
+    for (const [universe, first, count] of window.LXPixels?.channels() || []) {
+      if (!frames[universe]) frames[universe] = new Array(512).fill(0);
+      for (let i=0;i<count;i++) frames[universe][first+i]=Number(dmx[(universe-1)*512+first+i]||0)&255;
+    }
     return frames;
   }
 
-  function usbOptions(current){const a=[`<option value="">— Select USB device —</option>`];for(const p of usbPorts){const label=[p.manufacturer,p.product].filter(Boolean).join(" ")||"USB serial DMX";const value=String(p.path||"");const safe=value.replace(/&/g,"&amp;").replace(/"/g,"&quot;");a.push(`<option value="${safe}" ${value===String(current||"")?"selected":""}>${label} — ${value}</option>`);}return a.join("");}
+  function usbOptions(current){const a=[`<option value="">— Select USB device —</option>`];for(const p of usbPorts){const label=[p.manufacturer,p.product].filter(Boolean).join(" ")||"USB serial DMX";const value=String(p.path||"");const safe=value.replace(/&/g,"&amp;").replace(/"/g,"&quot;");a.push(`<option value="${safe}" ${value===String(current||"")?"selected":""}>${label} — ${value}</option>`);}if(current&&!usbPorts.some(p=>String(p.path||"")===String(current)))a.push(`<option value="${esc(current)}" selected>${esc(current)} (${outputs.some(o=>o.usbDevice===current&&o.__status?.connected)?"in another USB socket":"not plugged in"})</option>`);return a.join("");}
   const ipNum = ip => String(ip).split(".").reduce((n, b) => n * 256 + (Number(b) & 255), 0);
   const isIp = ip => /^\d{1,3}(\.\d{1,3}){3}$/.test(String(ip || "").trim());
   // Is the target on a network this computer is plugged into?
@@ -155,8 +194,9 @@
     if(!canPhysicalOutput()) return ["Not sending: the Free licence is visualiser only", "warn"];
     if(window.__lxOutputHeld) return ["Held: this console isn't driving the lights (Multi-Console)", "warn"];
     if(String(window.getConsoleMode?.()||"LIVE").toUpperCase()==="BLIND") return ["Blind: holding output until you go back to Live", "warn"];
+    if(o.protocol==="usb"&&s&&(!s.connected||s.lostAt)&&o.usbDevice) return [`${s.lostAt?"Lost the USB device":"Can't open the USB device"}: ${usbTrouble(s.error)}. Trying again every second`, "warn"];
     if(s?.error) return [`Can't send: ${sendErrorHint(s.error)} (${s.error})`, "warn"];
-    if(o.protocol==="usb") return s?.connected?[`Sending patch universe ${o.source} · ${o.usbDevice} · ${o.refreshRate} Hz`,"ok"]:["USB device not connected","warn"];
+    if(o.protocol==="usb") return s?.connected?[`Sending patch universe ${o.source} · ${s.openedAs||o.usbDevice} · ${o.refreshRate} Hz`,"ok"]:["USB device not connected","warn"];
     if(!s?.connected) return ["Starting…", "warn"];
     const target=o.protocol==="sacn"&&o.multicast?"multicast":o.target;
     let text=`Sending patch universe ${o.source} as ${name} universe ${o.universe} to ${target}${o.protocol==="artnet"&&o.local&&!/^127\./.test(o.target)?" and this computer":""}`, level="ok";
@@ -224,7 +264,7 @@
       const sync=e=>{const old=output.protocol,oldSource=output.source;output.protocol=protocol.value;output.source=clamp(source.value,1,32767,1);output.universe=output.protocol==="sacn"?clamp(universe.value,1,63999,1):clamp(universe.value,0,32767,0);
         // A new patch universe or protocol: the matching wire number, unless that number was what you just changed.
         if(e?.target!==universe&&(old!==output.protocol||oldSource!==output.source))output.universe=wireFor(output.protocol,output.source);
-        output.target=target.value.trim()||getNetworkTarget();output.usbDevice=usb.value;output.refreshRate=clamp(rate.value,10,40,25);output.enabled=enabled.checked;output.local=local.checked;output.multicast=output.protocol==="sacn"?multicast.checked:false;output.priority=clamp(priority.value,0,200,100);if(output.protocol!=="usb")setNetworkTarget(output.target);if(old!==output.protocol&&output.protocol==="sacn")output.multicast=true;delete output.__status;save();sendConfig();render();};
+        output.target=target.value.trim()||getNetworkTarget();if(output.usbDevice!==usb.value)delete output.usbId;output.usbDevice=usb.value;output.refreshRate=clamp(rate.value,10,40,25);output.enabled=enabled.checked;output.local=local.checked;output.multicast=output.protocol==="sacn"?multicast.checked:false;output.priority=clamp(priority.value,0,200,100);if(output.protocol!=="usb")setNetworkTarget(output.target);if(old!==output.protocol&&output.protocol==="sacn")output.multicast=true;delete output.__status;save();sendConfig();render();};
       [protocol,source,universe,target,multicast,priority,usb,rate,enabled,local].forEach(el=>el.addEventListener("change",sync));
       card.querySelector(".multi-remove").onclick=()=>{outputs=outputs.filter(o=>o.id!==output.id);save();sendConfig();render();};
       card.querySelector(".multi-usb-row").style.display=isUsb?"":"none";card.querySelector(".multi-rate-row").style.display=isUsb?"":"none";card.querySelector(".multi-wire-row").style.display=isUsb?"none":"";card.querySelector(".multi-network-row").style.display=isUsb?"none":"";card.querySelector(".multi-multicast-row").style.display=isSacn?"":"none";card.querySelector(".multi-local-row").style.display=output.protocol==="artnet"?"":"none";card.querySelector(".multi-priority-row").style.display=isSacn?"":"none";host.appendChild(card);

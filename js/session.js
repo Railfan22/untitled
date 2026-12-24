@@ -54,7 +54,7 @@
 
   // --------------------------------------------------------- show sync
 
-  const PARTS = ["fixtures", "groups", "cues", "chases", "savedEffects", "palettes", "targets", "cueLists", "macros", "snapshots", "sheets", "parked", "visualizer", "effectTargetMode", "effectTargetIds"];
+  const PARTS = ["fixtures", "groups", "cues", "chases", "savedEffects", "palettes", "targets", "cueLists", "macros", "snapshots", "sheets", "parked", "timedEvents", "pixelMaps", "lampControl", "visualizer", "effectTargetMode", "effectTargetIds"];
   const synced = {};             // part -> JSON last sent or received
   let applying = false;          // applying incoming data: don't echo it back
 
@@ -93,6 +93,8 @@
         else if (p === "targets") { s.targets = value || []; window.Targets?.refresh?.(); }
         else if (p === "cueLists") { s.cueLists = value || []; window.LXCueLists?.changed(); }
         else if (["macros", "snapshots", "sheets", "parked"].includes(p)) { s[p] = value || []; window.LXTools?.refresh(); }
+        else if (["timedEvents", "pixelMaps"].includes(p)) { s[p] = value || []; window.LXTools?.refresh(); }
+        else if (p === "lampControl") s.lampControl = value || {};
         else if (p === "visualizer") { if (value) s.visualizer = value; }
         else if (p === "effectTargetMode") s.effectTargetMode = value || "selected";
         else if (p === "effectTargetIds") s.effectTargetIds = new Set(Array.isArray(value) ? value : []);

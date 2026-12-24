@@ -357,7 +357,7 @@ function processMIDIMapping(msg){
       const bend=(msg.data2<<7)|msg.data1;
       const x=(bend/16383)*127;
 
-      updateMIDIJoystickX(x);
+      if(!window.LXLock?.on())updateMIDIJoystickX(x);
       return;
     }
   }
@@ -813,6 +813,7 @@ function toggleMIDIPositionHold(){
 // in the settings panel dropdown silently did nothing; now the
 // dropdown is the single source of truth for every control.
 function executeMIDIControl(control,value){
+  if(/^joystick/.test(control)&&window.LXLock?.on())return;
   if(control==="joystickX")return updateMIDIJoystickX(value);
   if(control==="joystickY")return updateMIDIJoystickY(value);
 
@@ -825,6 +826,7 @@ function getMIDITarget(control){
 
 function executeNamedControl(action,value){
   if(!action||action==="none")return;
+  if(window.LXLock&&!window.LXLock.allows(action))return;
 
   const normal=clamp(+value/127,0,1);
   const scaled=Math.round(normal*255);

@@ -20,11 +20,18 @@
  *             its master, down to 0 releases it (js/cue-lists.js).
  *   Limit     the most a group can be: at 60% nothing takes those lights
  *             past 60% of their level (an Eos inhibitive submaster).
+ *   Speed     how fast cues run: half way is normal (js/playback-master.js).
+ *   Manual    crossfades into the next cue by hand (js/manual-fade.js).
  *   "Fill with fixtures" puts lights 1, 2, 3… on a page, a fader each.
  *
  * Every fader has a Flash button underneath: full while you hold it.
  * Faders don't record into cues; what they're set to is saved with the
  * show (State.faders). Tap an empty fader (or hold one) to set it up.
+ *
+ *   fader 3 at 80 time 5     moves a fader by itself
+ *   fader 3 flash 0.5 2 1    its flash fades up, stays, fades out by itself
+ *                            (fader 3 flash 0.5 0.5: up and down, held as long as you hold it)
+ *   fader 3 solo on          its flash takes every other light out
  *
  * js/dmx.js asks LXFaders.levelFor(fixtureId) and LXFaders.grand().
  */
@@ -49,6 +56,33 @@
     return s.faders;
   }
   const slot = (p, i) => data().pages[p][i];
+
+  // How far each flash is up, 0-1: straight to 1, or over the fader's own times.
+  const rising = new Map(); // "page:index" -> { p, up, hold, down, held, at }
+  const flashLevel = key => (rising.has(key) ? rising.get(key).p : flashing.has(key) ? 1 : 0);
+  let ticking = false;
+  function tickFlashes() {
+    if (ticking) return;
+    ticking = true;
+    let was = performance.now();
+    const step = now => {
+      const dt = Math.max(0, now - was); was = Math.max(was, now);
+      rising.forEach((r, key) => {
+        if (r.held || (r.hold != null && !r.reached)) { r.p = r.up > 0 ? Math.min(1, r.p + dt / r.up) : 1; if (r.p >= 1 && !r.reached) { r.reached = true; r.at = now; } }
+        if (r.hold != null && r.reached && now - r.at >= r.hold) r.held = false;
+        if (!r.held && (r.hold == null || (r.reached && now - r.at >= r.hold))) {
+          r.p = r.down > 0 ? Math.max(0, r.p - dt / r.down) : 0;
+          if (r.p <= 0) { rising.delete(key); flashing.delete(key); const [p, i] = key.split(":").map(Number); sync(p, i); }
+        }
+      });
+      output();
+      if (rising.size) window.LXClock.frame(step); else ticking = false;
+    };
+    window.LXClock.frame(step);
+  }
+  // A flash with solo on: everything it doesn't light goes out with it.
+  let solo = null; // { keep: Set(ids), p }
+  const soloFor = id => (!solo || S().emergency || solo.keep.has(id) ? 1 : 1 - solo.p);
   const fixtureNumbered = n => (S().fixtures || []).find(f => Number(f?.fixtureNumber) === Number(n));
   const defOf = f => (typeof window.getFixtureDefinition === "function" ? window.getFixtureDefinition(f) : window.FixtureLibrary?.[f?.name]) || {};
   // Parameters a fader can drive, and the range of each in the light's state.
@@ -87,10 +121,11 @@
   // fader moves rather than every DMX frame.
   let levels = new Map(), dmx = new Map(), limits = new Map(), looks = [];
   function rebuild() {
-    const next = new Map(), raw = new Map(), most = new Map(), up = [];
+    const next = new Map(), raw = new Map(), most = new Map(), up = [], alone = [];
     const f = data();
     f.pages.forEach((faders, p) => faders.forEach((fd, i) => {
-      const level = flashing.has(`${p}:${i}`) ? 1 : Math.max(0, Math.min(100, Number(fd.level) || 0)) / 100;
+      const own = Math.max(0, Math.min(100, Number(fd.level) || 0)) / 100, flashed = flashLevel(`${p}:${i}`), level = fd.type === "limit" ? own : Math.max(own, flashed);
+      if (fd.solo && flashed > 0) alone.push([fd, flashed]);
       if (fd.type === "limit") { for (const light of membersOf(groupNamed(fd.name))) most.set(light.id, Math.min(most.get(light.id) ?? 1, level)); return; }
       if (!level) return;
       if (fd.type === "palette") { const palette = window.Palettes?.find?.(fd.name); if (palette) up.push({ palette, level }); return; }
@@ -99,7 +134,9 @@
       for (const light of lights) next.set(light.id, Math.max(next.get(light.id) || 0, level));
     }));
     levels = next; dmx = raw; limits = most; looks = up;
+    solo = alone.length ? { keep: new Set(alone.flatMap(([fd]) => lightsOf(fd))), p: Math.max(...alone.map(([, p]) => p)) } : null;
   }
+  const lightsOf = fd => (fd.type === "palette" ? window.Palettes?.find?.(fd.name)?.fixtures || [] : fd.type === "group" ? membersOf(groupNamed(fd.name)).map(l => l.id) : fd.type === "fixture" ? [fixtureNumbered(fd.number)?.id] : fd.type === "effect" ? (S().savedEffects?.[fd.name]?.fixtureIds || []) : fd.type === "list" ? (window.LXCueLists?.byNumber(fd.number)?.cues || []).flatMap(c => (c.fixtureStates || []).map(e => e[0])) : []);
   const limitFor = id => (S().emergency ? 1 : limits.get(id) ?? 1);
   // Palette faders, as a layer over the show (js/output-layers.js).
   function lookLayer(edit, now, mix) {
@@ -139,7 +176,7 @@
     if (fd.type === "list") {
       const list = window.LXCueLists?.byNumber(fd.number);
       if (!list) return;
-      const level = flashing.has(key) ? 100 : Number(fd.level) || 0, on = window.LXCueLists.active(list) >= 0;
+      const level = Math.max(flashLevel(key) * 100, Number(fd.level) || 0), on = window.LXCueLists.active(list) >= 0;
       if (level > 0) { list.level = level; if (!on) window.listTransport(fd.number, "go"); }
       else if (on) window.listTransport(fd.number, "release");
       return;
@@ -178,6 +215,8 @@
     if (fd.type === "effect") return `FX ${fd.name}`;
     if (fd.type === "chase") return `Chase ${fd.name}`;
     if (fd.type === "grand") return "Grand master";
+    if (fd.type === "manual") return "Manual crossfade";
+    if (fd.type === "rate") return "Cue speed";
     if (fd.type === "palette") return fd.name;
     if (fd.type === "limit") return `Limit ${fd.name}`;
     if (fd.type === "list") return `List ${fd.number} ${window.LXCueLists?.byNumber(fd.number)?.name || ""}`;
@@ -198,7 +237,7 @@
         <div class="fd-val">${empty ? "" : `${Math.round(lvl)}%`}</div>
         <div class="fd-track" data-track="${i}">${empty ? `<span class="fd-add">＋<small>Assign</small></span>` : `<div class="fd-fill" style="height:${lvl}%"></div><div class="fd-knob" style="bottom:calc((100% - 28px) * ${lvl / 100})"></div>`}</div>
         <button type="button" class="fd-name" data-assign="${i}" title="${esc(missing ? "Not in this show any more — tap to change" : "Tap to change")}">${esc(labelOf(fd) || "—")}</button>
-        <button type="button" class="fd-flash" data-flash="${i}"${empty || fd.type === "limit" ? " disabled" : ""}>${fd.type === "grand" ? "Black" : "Flash"}</button>
+        <button type="button" class="fd-flash" data-flash="${i}"${empty || ["limit", "manual", "rate"].includes(fd.type) ? " disabled" : ""}${fd.flash ? ` title="Up ${fd.flash.up} s${fd.flash.hold != null ? `, stays ${fd.flash.hold} s` : ""}, out ${fd.flash.down} s"` : ""}>${fd.type === "grand" ? "Black" : fd.solo ? "Solo" : "Flash"}</button>
       </div>`;
     }).join("");
   }
@@ -207,8 +246,11 @@
     const fd = slot(p, i);
     if (!fd.type) return;
     const v = Math.max(0, Math.min(100, Math.round(value)));
+    if (!moving.get(`${p}:${i}`)?.own) moving.delete(`${p}:${i}`); // taken by hand
     if (fd.type === "grand") data().grand = v; else fd.level = v;
     if (fd.type === "param") applyParam(fd, v);
+    if (fd.type === "manual") window.LXManual?.move(v / 100);
+    if (fd.type === "rate") window.LXPace?.setRate(rateAt(v), true);
     const el = p === page ? document.querySelector(`.fd[data-i="${i}"]`) : null;
     if (el) {
       el.querySelector(".fd-val").textContent = `${v}%`;
@@ -220,6 +262,56 @@
     if (final && fd.type === "param") window.renderDynamicControls?.();
   }
 
+  // Down a quarter speed, half way normal, up four times. (A little way either side of half is normal too.)
+  const rateAt = v => (Math.abs(v - 50) <= 2 ? 100 : Math.round(100 * 4 ** ((v - 50) / 50)));
+
+  // A fader that moves by itself: fader 3 at 80 time 5.
+  const moving = new Map();
+  function glide(p, i, to, ms) {
+    const fd = slot(p, i), key = `${p}:${i}`, from = fd.type === "grand" ? Number(data().grand) : Number(fd.level) || 0, start = performance.now(), mine = {};
+    moving.set(key, mine);
+    if (!(ms > 0)) { moving.delete(key); return setLevel(i, to, true, p); }
+    let last = null;
+    const step = now => {
+      if (moving.get(key) !== mine || !fd.type) return;
+      const x = Math.min(1, Math.max(0, now - start) / ms), v = Math.round(from + (to - from) * x);
+      if (v !== last) { last = v; mine.own = true; setLevel(i, v, x >= 1, p); mine.own = false; }
+      if (x < 1) window.LXClock.frame(step); else moving.delete(key);
+    };
+    step(start);
+  }
+
+  function command(raw) {
+    const c = String(raw ?? "").trim().toLowerCase().replace(/\s+/g, " "), m = c.match(/^fader (\d+)(?: (.+))?$/), log = (t, l = "ok") => (window.log?.(t, l), true);
+    if (!m) return false;
+    const n = Number(m[1]), p = Math.floor((n - 1) / PER_PAGE), i = (n - 1) % PER_PAGE, what = m[2] || "";
+    if (!(n >= 1 && n <= PAGES * PER_PAGE)) return log(`Faders are 1 to ${PAGES * PER_PAGE}`, "warn");
+    const fd = slot(p, i);
+    if (!fd.type) return log(`Fader ${n} has nothing on it. Tap it on the Faders page to set it up`, "warn");
+    let r;
+    if ((r = what.match(/^(?:(?:at|@) )?(\d+(?:\.\d+)?%?|full|out)(?: (?:time|in) (\d*\.?\d+))?$/))) {
+      const to = r[1] === "full" ? 100 : r[1] === "out" ? 0 : Math.min(100, parseFloat(r[1]));
+      glide(p, i, to, Number(r[2] || 0) * 1000);
+      return log(`Fader ${n} (${labelOf(fd)}) to ${to}%${r[2] ? ` over ${r[2]} s` : ""}`);
+    }
+    if ((r = what.match(/^flash(?: (off|normal)|((?: \d*\.?\d+){1,3}))$/))) {
+      if (r[1]) { delete fd.flash; render(); return log(`Fader ${n}: its flash is instant again`); }
+      const t = r[2].trim().split(" ").map(Number), hold = t.length === 3 ? t[1] : null, down = t.length > 1 ? t[t.length - 1] : t[0];
+      if (["grand", "param", "limit", "manual", "rate", "chase"].includes(fd.type)) return log(`A ${labelOf(fd)} fader's flash can't have times`, "warn");
+      fd.flash = { up: t[0], ...(hold != null ? { hold } : {}), down };
+      render();
+      return log(`Fader ${n}: flash fades up in ${t[0]} s${hold != null ? `, stays ${hold} s` : ""}, and out in ${down} s`);
+    }
+    if ((r = what.match(/^solo (on|off)$/))) {
+      if (!["group", "fixture", "palette", "effect", "list"].includes(fd.type)) return log("Solo is for faders that bring up lights", "warn");
+      if (r[1] === "on") fd.solo = true; else delete fd.solo;
+      render(); output();
+      return log(r[1] === "on" ? `Fader ${n}: its flash takes every other light out` : `Fader ${n}: solo off`);
+    }
+    return log("Try: fader 3 at 80 time 5, fader 3 flash 0.5 2 1, or fader 3 solo on", "warn");
+  }
+  window.LXCommands?.use("faders", previous => function (raw) { return command(raw) ? true : previous.apply(this, arguments); });
+
   // Flash (and Black on the grand master): on while held.
   const held = new Map();
   function flash(p, i, down) {
@@ -228,10 +320,18 @@
     if (down) {
       if (fd.type === "grand") { held.set(key, data().grand); data().grand = 0; }
       else if (fd.type === "param") { held.set(key, fd.level); applyParam(fd, 100); }
-      else flashing.add(key);
+      else {
+        flashing.add(key);
+        if (fd.flash) {
+          const t = fd.flash;
+          rising.set(key, { p: rising.get(key)?.p || 0, up: t.up * 1000, down: t.down * 1000, hold: t.hold != null ? t.hold * 1000 : null, held: true, reached: false });
+          tickFlashes();
+        }
+      }
     } else {
       if (fd.type === "grand") data().grand = held.get(key) ?? data().grand;
       else if (fd.type === "param") applyParam(fd, held.get(key) ?? fd.level);
+      else if (rising.has(key)) { const r = rising.get(key); if (r.hold == null) r.held = false; }
       else flashing.delete(key);
       held.delete(key);
     }
@@ -241,7 +341,7 @@
   async function assign(i) {
     const s = S(), fd = slot(page, i);
     const fixtures = (s.fixtures || []).filter(f => Number.isFinite(Number(f?.fixtureNumber))).sort((a, b) => a.fixtureNumber - b.fixtureNumber);
-    const options = [["", "— Nothing (clear) —"], ["grand:", "Grand master"], ["param:", "A parameter of some lights (pan, tilt, zoom, colour…)…"], ["dmx:", "A DMX channel…"],
+    const options = [["", "— Nothing (clear) —"], ["grand:", "Grand master"], ["param:", "A parameter of some lights (pan, tilt, zoom, colour…)…"], ["dmx:", "A DMX channel…"], ["manual:", "Manual crossfade into the next cue"], ["rate:", "How fast cues run (half way is normal)"],
       ...fixtures.map(f => [`fixture:${f.fixtureNumber}`, `Fixture ${f.fixtureNumber}: ${f.name}`]),
       ...(s.groups || []).filter(g => g?.name).map(g => [`group:${g.name}`, `Group: ${g.name}`]),
       ...(s.groups || []).filter(g => g?.name).map(g => [`limit:${g.name}`, `Limit (the most it can be): ${g.name}`]),
@@ -256,6 +356,7 @@
     let next = { type, name: rest.join(":"), level: 0 };
     if (type === "fixture" || type === "list") next = { type, number: Number(rest[0]), level: 0 };
     if (type === "limit") next.level = 100; // no limit until it's brought down
+    if (type === "rate") { next.level = 50; window.LXPace?.setRate(100, true); }
     if (type === "param") {
       const which = await window.LXAsk?.(`Fader ${page * PER_PAGE + i + 1}: which lights`, [{ key: "lights", label: "Fixture numbers (e.g. 5, or 1 thru 4, or 1,3,5)", value: fd.type === "param" ? (fd.label || fd.fixtures.join(",")) : "" }], { ok: "Next" });
       const numbers = parseNumbers(which?.lights);
@@ -414,13 +515,13 @@
 
   // A show opened or started: its faders, with nothing running.
   window.addEventListener("lx-show-file", () => {
-    running.clear(); flashing.clear();
+    running.clear(); flashing.clear(); rising.clear(); moving.clear();
     data().pages.forEach((faders, p) => faders.forEach((_, i) => sync(p, i)));
     output(); render();
   });
 
   window.LXFaders = {
-    levelFor, dmxLevels, limitFor, lookLayer, grand, render, refresh: output, data, parseNumbers,
+    levelFor, dmxLevels, limitFor, soloFor, lookLayer, grand, render, refresh: output, data, parseNumbers,
     page: () => page,
     setPage: p => { page = Math.max(0, Math.min(PAGES - 1, Number(p) || 0)); render(); },
     typeOf: n => slot(Math.floor((n - 1) / PER_PAGE), (n - 1) % PER_PAGE)?.type || "",

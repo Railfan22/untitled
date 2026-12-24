@@ -33,6 +33,7 @@
 
   function tokenize(raw) {
     let c = String(raw || "").toLowerCase().trim();
+    if (window.LXGroups) c = window.LXGroups.mark(c);
     c = c.replace(/[@＠]/g, " at ").replace(/>/g, " thru ").replace(/\bthrough\b/g, "thru").replace(/–/g, "-");
     // "1-10" (no spaces) is a range; any other "-" means "except", or "down" after @.
     c = c.replace(/(\d)-(\d)/g, "$1~$2").replace(/-/g, " - ").replace(/~/g, "-");
@@ -45,7 +46,7 @@
   const fixtureByNumber = n => (typeof getFixtureByNumber === "function" ? getFixtureByNumber(n) : S().fixtures.find(f => Number(f?.fixtureNumber) === Number(n)));
 
   function groupIds(group) {
-    return (group.members || []).map(n => fixtureByNumber(n)?.id).filter(id => id != null);
+    return window.LXGroups ? window.LXGroups.idsOf(group) : (group.members || []).map(n => fixtureByNumber(n)?.id).filter(id => id != null);
   }
 
   // A group by number ("group 3": the one called "Group 3", else the 3rd) or by name.
@@ -93,6 +94,11 @@
         const f = fixtureByNumber(Number(t));
         if (!f) return { error: `There's no fixture ${t}` };
         apply([f.id], t); i++; continue;
+      }
+      if (t === "group:?") return { error: window.LXGroups.unclear(), sure: true };
+      if ((m = t.match(/^group:(\d+)$/))) {
+        const g = window.LXGroups.at(Number(m[1]));
+        apply(window.LXGroups.idsOf(g), g.name); i++; continue;
       }
       if (t === "group" && isNum(tokens[i + 1] || "")) {
         const g = findGroupByNumber(Number(tokens[i + 1]));
@@ -149,7 +155,7 @@
     if (!sel) return null;
     // Only complain about a missing fixture or group if the line is
     // otherwise plainly selection syntax ("group 4 = 1,2" isn't ours).
-    if (sel.error) return selTokens.every(t => /^(\d+|\d+-\d+|thru|\+|,|-|and|except|minus|not|group|g\d+|all|everything)$/.test(t)) ? { error: sel.error } : null;
+    if (sel.error) return sel.sure || selTokens.every(t => /^(\d+|\d+-\d+|thru|\+|,|-|and|except|minus|not|group|g\d+|all|everything)$/.test(t)) ? { error: sel.error } : null;
     if (!act.length) return { sel, select: true };
     const actions = parseActions(act);
     if (actions.error) return actions;
@@ -525,7 +531,17 @@
   // --------------------------------------------------- reference window
 
   const REFERENCE = [
-    ["Select", [["1", "fixture 1"], ["1 thru 10", "fixtures 1 to 10 (also 1>10 or 1-10)"], ["1 + 3 + 5", "several fixtures"], ["1 thru 10 - 4", "1 to 10 except 4"], ["group 2", "a group by number"], ["all lights + odd", "groups by name"], ["group = front whites 1,3,5", "make a named group (no numbers: the selected fixtures)"], ["clear", "deselect everything"], ["clear programmer", "drop everything set by hand, back to the live cue"], ["insert cue 3", "load what cue 3 programs into the Control Deck"]]],
+    ["Playback", [["rate 150", "cues run half as fast again (rate normal)"], ["freeze", "hold every fade and effect where it is (unfreeze, or GO)"], ["times off", "cues snap, for stepping through quickly"], ["go 0", "lights out, start again from the top"], ["learn alerts", "remember the time between GOs, then count down to each"], ["cue 5 allfade", "it fades out the other cue lists too"], ["cue 5 delay 0 thru 3", "the selected lights start one after another"]]],
+    ["Choosing lights", [["1 thru 10 odd", "also even, every 3, first half, last half"], ["1 thru 10 reverse", "also shuffle, mirror in, mirror out: the order fans and effects use"], ["query on not group Front", "lights that match: on, off, red, below 50, move, in cue 5, type fresnel"], ["flash", "blink the selected lights, to find them (flash off)"]]],
+    ["Trying things", [["staging on", "change anything without the lights moving"], ["execute 3", "fade it on over 3 seconds (staging off throws it away)"], ["red thru blue", "spread colours, or pan 90 thru 160, across the lights"], ["warmer 10", "also cooler, paler, deeper, tint green 15"]]],
+    ["Changing the show", [["undo show", "take back a deleted or changed cue, group, palette… (redo show)"], ["record only cue 5", "just what you've changed (record only colour cue 5)"], ["effect builder", "make your own effect"], ["fader 3 at 80 time 5", "a fader moves by itself"], ["fader 3 flash 0.5 2 1", "its flash fades up, stays, fades out"]]],
+    ["Patch", [["dmx", "every channel being sent"], ["check address 47", "bring one channel on full (check next, check off)"], ["rig 5 max 80", "never brighter than 80%"], ["note 5 Lee 201", "remember something about a light"], ["export patch", "as a spreadsheet (import patch)"], ["new from template", "a new show with these lights"]]],
+    ["Real lights (Tools → Rig)", [["rig 5 flip pan", "it's hung the other way round"], ["rig 5 tilt 10 thru 70", "it can't tilt past there"], ["rig 1 thru 4 curve soft", "how its dimmer answers"], ["rig 1 thru 4 preheat 5", "real bulbs glow before their cue"], ["lamp on all", "strike the lamps"]]],
+    ["Gels", [["lee 201", "the selected lights to Lee 201"], ["group Front rosco 02", "a group to Rosco 02"], ["gels", "look through them"]]],
+    ["Cue parts", [["record cue 5 part 2", "the selected lights, on a time of their own"], ["cue 5 part 2 time 20", "they take 20 seconds"], ["cue 5 part 2 delay 3", "after 3 seconds"], ["delete cue 5 part 2", "back to the cue's time"]]],
+    ["Running it", [["lock", "only GO and Back work"], ["lock screen", "your picture over every screen, opened with your fingerprint"], ["manual", "fade into the next cue by hand"], ["photo", "keep a picture with this cue"], ["at 18:30 macro 1", "every day at half past six"], ["pixels 1 go", "start a pixel map"], ["osc /cue/5/start", "start QLab's cue 5"], ["compare show", "what's changed since another copy"]]],
+    ["Select", [["1", "fixture 1"], ["1 thru 10", "fixtures 1 to 10 (also 1>10 or 1-10)"], ["1 + 3 + 5", "several fixtures"], ["1 thru 10 - 4", "1 to 10 except 4"], ["clear", "deselect everything"], ["clear programmer", "drop everything set by hand, back to the live cue"], ["insert cue 3", "load what cue 3 programs into the Control Deck"]]],
+    ["Groups", [["group Front = 1 thru 6", "make a group, or change its lights"], ["create group Front", "make it from the selected lights (or: record group)"], ["create group", "opens a box to fill in"], ["group front", "select it: part of the name is enough"], ["group 2", "select it by its number in the list"], ["group front @ 50", "a level, colour, anything"], ["add 7 + 8 to front", "put lights in"], ["remove 3 from front", "take lights out"], ["rename group front to Wash", "cues and faders that use it follow"], ["delete group front", "remove it"], ["groups", "list them, with their lights"]]],
     ["Levels", [["1 thru 10 @ 50", "set a level"], ["group 1 @ full", "full is 100"], ["2 @ out", "out is 0"], ["@ 75", "the selected fixtures"], ["@ +10", "up 10% (each from its own level)"], ["@ -20", "down 20%"], ["1 thru 5 @ 80 time 4", "fade over 4 seconds"], ["rem dim", "everything not selected to 0"]]],
     ["Faster programming", [["1 thru 10 @ 0 thru 100", "fan levels across the lights"], ["recall from cue 5", "selected lights take cue 5's look"], ["recall from cue 5 colour", "…just the colour (or intensity, position, beam)"], ["apply to cue 3 thru 9", "your changes go into cues 3–9"], ["apply to cue 3,5,7 colour", "…just the colour"], ["copy 1 to 2 thru 6", "light 1's look onto 2–6"], ["highlight", "selected lights full, white (next / last step through)"], ["highlight off", "back as they were"], ["patch 1 thru 8 at 2/1", "re-address lights one after another"], ["effect snowfall", "snow, ice shimmer, aurora, blizzard, freeze, fireplace"]]],
     ["Colour & movement", [["1 thru 4 red", "colour by name"], ["group 2 @ 60 blue", "level and colour together"], ["5 pan 100 tilt 40", "position (0–255)"], ["5 zoom 200", "also focus, frost, iris, gobo, prism"], ["group 3 home", "pan and tilt to centre"], ["1 strobe 120", "strobe (strobe off to stop)"]]],
@@ -611,5 +627,8 @@
   // Undo goes back over levels; ones from a cue edited blind mustn't land on the stage.
   const forget = () => { undoStack.length = redoStack.length = 0; };
 
-  window.LXCommandLine = Object.freeze({ remember, forget, reference: REFERENCE, parse, describe, undo, redo, history: () => [...history] });
+  window.LXCommandLine = Object.freeze({
+    // "1 thru 6 - 4 + group Back" → { ids } or { error }
+    lights: text => { const sel = parseSelection(tokenize(text)); return sel?.error ? { error: sel.error } : sel?.explicit ? { ids: sel.ids } : { error: `I don't know which lights “${String(text).trim()}” means. Try 1 thru 6 + 9` }; },
+    remember, forget, reference: REFERENCE, parse, describe, undo, redo, history: () => [...history] });
 })();

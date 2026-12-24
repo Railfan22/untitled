@@ -3762,57 +3762,12 @@ function renderFixtures() {
                 );
             }
 
-            const intensity =
-                Number(
-                    state.intensity ??
-                    state.dimmer ??
-                    100
+            // js/fixture-list.js draws the row and keeps its level and colour live.
+            const html =
+                LXFixtureList.html(
+                    f,
+                    f.fixtureNumber ?? idx + 1
                 );
-
-            const p =
-                getFixturePhotometrics(
-                    f.name
-                );
-
-            const output =
-                calculateFixtureOutput(
-                    f.name,
-                    intensity
-                );
-
-            let outputText;
-
-            if (
-                typeof p.ratedLumens ===
-                "number"
-            ) {
-
-                outputText =
-                    `${Math.round(
-                        output
-                    )} lm`;
-
-            } else {
-
-                outputText =
-                    "manufacturer output unavailable";
-            }
-
-            const html = `
-                <span>
-                    ${idx + 1}. ${f.name}
-                </span>
-
-                <span style="
-                    font-size:10px;
-                    color:var(--text-muted);
-                ">
-                    Uni ${f.uni}
-                    · Addr ${f.addr}
-                    · ${Math.round(intensity)}%
-                    · ${outputText}
-                </span>
-            `;
 
             const idKey =
                 String(f.id);
@@ -3852,6 +3807,7 @@ function renderFixtures() {
 
                 el.innerHTML = html;
                 el.__fixtureListHTML = html;
+                el.title = LXFixtureList.title(f);
             }
 
             el.onclick = e => {
@@ -3910,6 +3866,8 @@ function renderFixtures() {
     list.replaceChildren(
         ...orderedElements
     );
+
+    window.LXFixtureList?.paint();
 
     if (count) {
 
