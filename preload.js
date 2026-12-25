@@ -138,6 +138,15 @@ try {
   console.error('[APP] could not expose app bridge:', error);
 }
 
+try {
+  contextBridge.exposeInMainWorld('LXLicense', {
+    validate: (token, machineId) => ipcRenderer.invoke('lx-license-validate', { token, machineId }),
+    clear: () => ipcRenderer.invoke('lx-license-clear')
+  });
+} catch (error) {
+  console.error('[LICENSE] could not expose the license bridge:', error);
+}
+
 // Interface size (Preferences → Interface).
 try {
   const { webFrame } = require('electron');

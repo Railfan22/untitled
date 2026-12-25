@@ -53,6 +53,9 @@ let relayService = null;
 let multiOutputService = null;
 let citpService = null;
 let shuttingDown = false;
+let outputLicenseTier = 'free';
+let licenseValidationGeneration = 0;
+const LICENSE_API_BASE = 'https://api-bice-ten.vercel.app/api/licenses';
 
 // ---- Shows folder (and working across two Macs) ----
 // Shows live in Documents/LX Console Shows unless you choose iCloud Drive
@@ -581,11 +584,62 @@ ipcMain.handle('lx-script-login', scriptCall(args => getScriptLink().login(args)
 ipcMain.handle('lx-script-fetch', scriptCall(since => getScriptLink().fetchScript(since)));
 ipcMain.handle('lx-script-forget', scriptCall(() => getScriptLink().forget()));
 
+function setOutputLicenseTier(tier) {
+  outputLicenseTier = ['live', 'pro'].includes(String(tier || '').trim().toLowerCase()) ? String(tier).trim().toLowerCase() : 'free';
+  multiOutputService?.setLicenseTier(outputLicenseTier);
+}
+function revokeOutputLicense() {
+  licenseValidationGeneration++;
+  setOutputLicenseTier('free');
+}
+function isMainWindowRequest(event) {
+  return mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents;
+}
+ipcMain.handle('lx-license-validate', async (event, payload) => {
+  if (!isMainWindowRequest(event)) throw new Error('License validation is only available to the main window.');
+  const token = String(payload?.token || '').trim();
+  const machineId = String(payload?.machineId || '').trim();
+  if (!token || token.length > 4096 || !machineId || machineId.length > 256) {
+    revokeOutputLicense();
+    return { valid: false };
+  }
+  const generation = ++licenseValidationGeneration;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetch(`${LICENSE_API_BASE}/validate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, machineId }),
+      signal: controller.signal
+    });
+    if (!response.ok) throw new Error(`License validation failed (${response.status})`);
+    const data = await response.json();
+    if (generation !== licenseValidationGeneration) return { valid: false };
+    const valid = data?.valid === true;
+    const tier = valid && ['live', 'pro'].includes(String(data.tier || '').trim().toLowerCase())
+      ? String(data.tier).trim().toLowerCase()
+      : 'free';
+    setOutputLicenseTier(tier);
+    return { valid, tier, expiresAt: data.expiresAt ?? null };
+  } catch (error) {
+    if (generation === licenseValidationGeneration) setOutputLicenseTier('free');
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+});
+ipcMain.handle('lx-license-clear', event => {
+  if (!isMainWindowRequest(event)) throw new Error('License state can only be cleared by the main window.');
+  revokeOutputLicense();
+  return true;
+});
+
 function startServices() {
   if (servicesStarted) return;
   servicesStarted = true;
   step('./relay.js'); try { relayService = require('./relay.js'); console.log('✅ ART-NET relay service started'); } catch (err) { console.error('❌ ART-NET relay failed:', err); }
-  step('./multi-output.js'); try { multiOutputService = require('./multi-output.js'); console.log('✅ Multi-universe output service started'); } catch (err) { console.error('❌ Multi-universe output failed:', err); }
+  step('./multi-output.js'); try { multiOutputService = require('./multi-output.js'); multiOutputService.setLicenseTier(outputLicenseTier); console.log('✅ Multi-universe output service started'); } catch (err) { console.error('❌ Multi-universe output failed:', err); }
   step('./citp.js'); try { citpService = require('./citp.js'); console.log('✅ CITP service started'); } catch (err) { console.error('❌ CITP service failed:', err); }
   step('desk link'); try { getDeskLink(); } catch (err) { console.error('❌ QLab Connect link failed:', err); }
 }

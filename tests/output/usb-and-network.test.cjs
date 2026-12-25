@@ -66,6 +66,10 @@ async function hammer(ms) {
   client({ type: "MULTI_DMX_UPDATE", universes: { 1: levels(255, 10, 20), 2: levels(7, 8, 9) } });
 
   await configure({ id: "usb", protocol: "usb", usbDevice: "/dev/pretend", universe: 1, source: 1, refreshRate: 40, enabled: true });
+  await hammer(60);
+  assert.strictEqual(usb.filter(e => e.data).length, 0, "an unauthenticated LIVE request enabled USB output");
+  service.setLicenseTier("live");
+  client({ type: "MULTI_OUTPUT_MODE", mode: "LIVE" });
   await hammer(400);
   const frames = usb.filter(e => e.data);
   assert(frames.length >= 5, `only ${frames.length} USB frames were sent`);
@@ -84,6 +88,13 @@ async function hammer(ms) {
   assert.strictEqual(usb.length, 0, "USB kept sending in Blind");
   client({ type: "MULTI_OUTPUT_MODE", mode: "LIVE" });
   console.log("ok   USB: nothing is sent in Blind");
+
+  service.setLicenseTier("free");
+  client({ type: "MULTI_OUTPUT_MODE", mode: "LIVE" });
+  usb.length = 0; await hammer(60);
+  assert.strictEqual(usb.filter(e => e.data).length, 0, "LIVE mode was enabled after trusted license state was revoked");
+  service.setLicenseTier("live");
+  client({ type: "MULTI_OUTPUT_MODE", mode: "LIVE" });
 
   packets.length = 0;
   await configure({ id: "art", protocol: "artnet", universe: 1, source: 2, target: "127.0.0.1", enabled: true });

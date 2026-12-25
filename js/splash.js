@@ -152,9 +152,15 @@
       setLicenseFormBusy(false);
     }
   });
-  licenseFreeButton.addEventListener("click", () => {
-    window.License?.continueFree?.();
-    resolveActivation();
+  licenseFreeButton.addEventListener("click", async () => {
+    setLicenseFormBusy(true);
+    try {
+      await window.License.continueFree();
+      resolveActivation();
+    } catch (err) {
+      licenseStatusEl.textContent = err?.message || "Unable to switch to Free mode.";
+      setLicenseFormBusy(false);
+    }
   });
   licenseKeyInput.addEventListener("keydown", event => {
     if (event.key === "Enter") licenseActivateButton.click();

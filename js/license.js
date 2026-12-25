@@ -82,27 +82,26 @@
   function isLive() { return state.tier === TIERS.LIVE || state.tier === TIERS.PRO; }
   function isPro() { return state.tier === TIERS.PRO; }
 
+  function clearOutputAuthorization() {
+    if (typeof window.LXLicense?.clear !== "function") throw new Error("Trusted license controls are unavailable.");
+    return window.LXLicense.clear();
+  }
+
   async function request(path, body) { const response = await fetch(`${apiBase()}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); let data = {}; try { data = await response.json(); } catch (_) {} if (!response.ok) throw new Error(data.error || `License request failed (${response.status})`); return data; }
-  async function activate(key) { const cleanKey = String(key || "").trim(); if (!cleanKey) throw new Error("Enter a license key."); const data = await request("/activate", { key: cleanKey, machineId: machineId() }); if (!data.token) throw new Error("License activation returned no token."); state = { ...state, key: cleanKey, token: data.token, tier: normalizeTier(data.tier), expiresAt: data.expiresAt ?? null, onboarded: true }; persist(); return { ...state }; }
-  // A failed REQUEST (offline, DNS hiccup, server hiccup, a background
-  // window's timers getting throttled mid-fetch, etc.) is not the same
-  // thing as the server explicitly saying the license is invalid — the
-  // old code treated both identically and wiped the stored license
-  // (including the token) back to Free on ANY failure, so a purely
-  // transient network blip during boot could silently downgrade a
-  // paying Pro user until they re-entered their key. Only an explicit
-  // {valid:false} from the server should ever reset state here.
-  async function validate() { if (!state.token || !state.machineId) return false; let data; try { data = await request("/validate", { token: state.token, machineId: state.machineId }); } catch (_) { return false; } if (!data.valid) { state = { ...DEFAULT_STATE, machineId: machineId() }; persist(); return false; } state.tier = normalizeTier(data.tier); state.expiresAt = data.expiresAt ?? null; persist(); return true; }
-  async function deactivate() { if (state.key && state.machineId) { try { await request("/deactivate", { key: state.key, machineId: state.machineId }); } catch (_) {} } state = { ...DEFAULT_STATE, machineId: machineId() }; persist(); }
+  async function activate(key) { const cleanKey = String(key || "").trim(); if (!cleanKey) throw new Error("Enter a license key."); const data = await request("/activate", { key: cleanKey, machineId: machineId() }); if (!data.token) throw new Error("License activation returned no token."); const authorization = await window.LXLicense?.validate(data.token, machineId()); if (!authorization?.valid) throw new Error("The license could not be verified by the app."); state = { ...state, key: cleanKey, token: data.token, tier: normalizeTier(authorization.tier), expiresAt: authorization.expiresAt ?? null, onboarded: true }; persist(); return { ...state }; }
+  // Live output is authorized by the main process only after its own API
+  // validation. A failed request preserves the saved key, but not output access.
+  async function validate() { if (!state.token || !state.machineId) return false; let data; try { data = await window.LXLicense?.validate(state.token, state.machineId); if (!data) throw new Error("Trusted license validation is unavailable."); } catch (error) { console.warn("License validation failed; live output remains disabled:", error.message || error); return false; } if (!data.valid) { state = { ...DEFAULT_STATE, machineId: machineId() }; persist(); return false; } state.tier = normalizeTier(data.tier); state.expiresAt = data.expiresAt ?? null; persist(); return true; }
+  async function deactivate() { await clearOutputAuthorization(); if (state.key && state.machineId) { try { await request("/deactivate", { key: state.key, machineId: state.machineId }); } catch (_) {} } state = { ...DEFAULT_STATE, machineId: machineId() }; persist(); }
   // Same reset showStartupScreen's own "Continue with Free" button does,
   // pulled out so js/splash.js's inline license step (see boot() below)
   // can trigger it without needing that overlay at all.
-  function continueFree() { state = { ...DEFAULT_STATE, machineId: machineId() }; persist(); }
+  async function continueFree() { await clearOutputAuthorization(); state = { ...DEFAULT_STATE, machineId: machineId() }; persist(); }
 
   function installChangeLicenseButton() {
     if (document.getElementById("changeLicenseButton")) return; const status = document.querySelector(".topbar-status"); if (!status) return;
     const button = document.createElement("button"); button.id = "changeLicenseButton"; button.type = "button"; button.textContent = "LICENSE"; button.title = "Change license or switch to Free mode"; button.style.cssText = "height:30px;padding:0 10px;border:1px solid var(--border,#202a30);border-radius:7px;background:transparent;color:inherit;cursor:pointer;font:800 8px/1 var(--mono,monospace);letter-spacing:1px;opacity:.8;";
-    button.onclick = async () => { if (!confirm("Change your Light Spark license? Your current activation will be released from this computer.")) return; button.disabled = true; button.textContent = "..."; await deactivate(); showStartupScreen(); button.remove(); }; status.prepend(button);
+    button.onclick = async () => { if (!confirm("Change your Light Spark license? Your current activation will be released from this computer.")) return; button.disabled = true; button.textContent = "..."; try { await deactivate(); showStartupScreen(); button.remove(); } catch (error) { console.error("Could not clear the trusted output license state:", error); button.disabled = false; button.textContent = "LICENSE"; } }; status.prepend(button);
   }
 
   function showStartupScreen() {
@@ -111,7 +110,7 @@
     document.body.appendChild(overlay); const keyInput = document.getElementById("licenseStartupKey"), activateButton = document.getElementById("licenseStartupActivate"), freeButton = document.getElementById("licenseStartupFree"), status = document.getElementById("licenseStartupStatus");
     const close = () => { overlay.remove(); document.body.classList.remove("license-startup-active"); installChangeLicenseButton(); updateTierTheme(); }; const setBusy = busy => { activateButton.disabled = busy; freeButton.disabled = busy; keyInput.disabled = busy; };
     activateButton.onclick = async () => { setBusy(true); status.textContent = "Activating…"; try { const result = await activate(keyInput.value); status.textContent = `Activated ${result.tier.toUpperCase()} license.`; setTimeout(close, 350); } catch (error) { status.textContent = error.message || "Unable to activate license."; setBusy(false); } };
-    freeButton.onclick = () => { state = { ...DEFAULT_STATE, machineId: machineId() }; persist(); close(); }; keyInput.addEventListener("keydown", event => { if (event.key === "Enter") activateButton.click(); }); document.body.classList.add("license-startup-active"); setTimeout(() => keyInput.focus(), 50);
+    freeButton.onclick = async () => { setBusy(true); try { await continueFree(); close(); } catch (error) { status.textContent = error.message || "Unable to switch to Free mode."; setBusy(false); } }; keyInput.addEventListener("keydown", event => { if (event.key === "Enter") activateButton.click(); }); document.body.classList.add("license-startup-active"); setTimeout(() => keyInput.focus(), 50);
   }
 
   // Check state.token (not validate()'s return value) after calling it:

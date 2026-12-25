@@ -26,7 +26,8 @@ let artnetSequence = 0;
 let sacnSequence = 0;
 let udpReady = false;
 let configQueue = Promise.resolve();
-let outputMode = 'LIVE';
+let outputMode = 'BLIND';
+let licenseTier = 'free';
 
 const clamp = (v, min, max, fallback) => {
   const n = Number(v);
@@ -563,7 +564,11 @@ wss.on('connection', ws => {
     try {
       const message = JSON.parse(String(data));
       if (message?.type === 'MULTI_OUTPUT_CONFIG') return applyConfig(message);
-      if (message?.type === 'MULTI_OUTPUT_MODE') { outputMode = String(message.mode).toUpperCase() === 'BLIND' ? 'BLIND' : 'LIVE'; broadcastStatus(); return; }
+      if (message?.type === 'MULTI_OUTPUT_MODE') {
+        outputMode = String(message.mode).toUpperCase() === 'BLIND' || !['live', 'pro'].includes(licenseTier) ? 'BLIND' : 'LIVE';
+        broadcastStatus();
+        return;
+      }
       if (message?.type === 'MULTI_INTERFACES') { ws.send(JSON.stringify({ type: 'MULTI_INTERFACES', interfaces: networkInterfaces() })); return; }
       if (message?.type === 'MULTI_DISCOVER') { const nodes = await discover(); ws.send(JSON.stringify({ type: 'MULTI_DISCOVERED', nodes, interfaces: networkInterfaces() })); return; }
       if (message?.type === 'MULTI_USB_PORTS') { ws.send(JSON.stringify({ type: 'MULTI_USB_PORTS', ports: await listUsbPorts() })); return; }
@@ -626,4 +631,10 @@ async function shutdown() {
   try { wss?.close(); } catch (_) {}
 }
 
-module.exports = { shutdown, outputs, parsePollReply, networkInterfaces, buildPollReply };
+function setLicenseTier(tier) {
+  licenseTier = ['live', 'pro'].includes(String(tier || '').trim().toLowerCase()) ? String(tier).trim().toLowerCase() : 'free';
+  if (licenseTier === 'free') outputMode = 'BLIND';
+  broadcastStatus();
+}
+
+module.exports = { shutdown, outputs, parsePollReply, networkInterfaces, buildPollReply, setLicenseTier };

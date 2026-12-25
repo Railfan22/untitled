@@ -57,6 +57,7 @@ const [A, B, C, D] = process.platform === "win32" ? ["COM3", "COM4", "COM5", "CO
 const fresh = async () => { await config(); await wait(40); plugged.clear(); sent = []; };
 
 (async () => {
+  service.setLicenseTier("live");
   client({ type: "MULTI_OUTPUT_MODE", mode: "LIVE" });
   client({ type: "MULTI_DMX_UPDATE", universes: { 1: levels(10) } });
 
