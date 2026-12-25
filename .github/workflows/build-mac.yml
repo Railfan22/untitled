@@ -63,3 +63,17 @@ jobs:
           find Build -maxdepth 1 -type f \( -name '*.dmg' -o -name '*.zip' -o -name '*.blockmap' -o -name 'latest-mac.yml' \) -print0 | xargs -0 -r gh release upload "$RELEASE_TAG" --clobber
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" --jq '.assets[] | select(.name | test("^Lighting.Console-[0-9.]+-arm64")) | .id' |
             while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id"; done
+
+      # The public home of the downloads, where Light Spark and the website
+      # look: this repo can then be private. DOWNLOADS_TOKEN is a GitHub key
+      # that may change light-spark-downloads and nothing else. The .yml goes
+      # last, as it tells running copies there's an update.
+      - name: Upload to light-spark-downloads
+        env:
+          GH_TOKEN: ${{ secrets.DOWNLOADS_TOKEN }}
+          GH_REPO: ${{ github.repository_owner }}/light-spark-downloads
+        shell: bash
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "::error::DOWNLOADS_TOKEN isn't set, so nobody would get this update"; exit 1; fi
+          find Build -maxdepth 1 -type f \( -name '*.dmg' -o -name '*.zip' -o -name '*.blockmap' \) -print0 | xargs -0 -r gh release upload latest-build --clobber
+          gh release upload latest-build Build/latest-mac.yml --clobber

@@ -3,7 +3,7 @@
 ## Download
 
 Every update to the main branch is built automatically and put on the
-[Latest Build release](https://github.com/Olliebobsg123/untitled/releases/tag/latest-build):
+[Latest Build release](https://github.com/Olliebobsg123/light-spark-downloads/releases/tag/latest-build):
 
 - `Lighting-Console-x64.exe` — the installer. **Use this one**: it updates itself.
 - `Lighting-Console-portable.exe` — runs without installing (handy on a USB stick); it tells you when there's a new version but you download it yourself.

@@ -694,7 +694,7 @@ function getUpdater() {
   // Where updates come from. The packaged app's package.json has no "build"
   // section (electron-builder strips it), so read app-update.yml (which the
   // builder writes into Resources), then package.json, then the known address.
-  const FEED = 'https://github.com/Olliebobsg123/untitled/releases/download/latest-build';
+  const FEED = 'https://github.com/Olliebobsg123/light-spark-downloads/releases/download/latest-build';
   let feedUrl = '';
   try {
     const yml = require('fs').readFileSync(require('path').join(process.resourcesPath || '', 'app-update.yml'), 'utf8');
