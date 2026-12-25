@@ -389,6 +389,8 @@ ipcMain.handle('lx-find-files', async (_event, payload) => {
     for (const v of vols) { let real = ''; try { real = fs.realpathSync(v); } catch (_) {} if (real === '/') continue; const out = []; walkFind(v, test, out, { depth: 6, max: 200, files: 40000, seen: 0 }); out.forEach(f => found.add(f)); }
   } else {
     const out = []; walkFind(os.homedir(), test, out, { depth: 7, max: 300, files: 150000, seen: 0 }); out.forEach(f => found.add(f));
+    // USB sticks: /media/you/STICK, or /run/media/you/STICK.
+    if (process.platform === 'linux') for (const root of ['/media', '/run/media', '/mnt']) if (fs.existsSync(root)) { const o = []; walkFind(root, test, o, { depth: 7, max: 200, files: 40000, seen: 0 }); o.forEach(f => found.add(f)); }
     if (process.platform === 'win32') for (const d of 'DEFGHIJ') { const root = `${d}:\\`; if (fs.existsSync(root)) { const o = []; walkFind(root, test, o, { depth: 5, max: 100, files: 40000, seen: 0 }); o.forEach(f => found.add(f)); } }
   }
   const results = [];

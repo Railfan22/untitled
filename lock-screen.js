@@ -22,7 +22,7 @@ const MAX = 60 * 1024 * 1024;
 
 function createLockScreen({ electron, main, mark = () => {}, touch = null }) {
   const { app, BrowserWindow, ipcMain, dialog, screen, systemPreferences, powerSaveBlocker } = electron;
-  const mac = process.platform === 'darwin';
+  const mac = process.platform === 'darwin', linux = process.platform === 'linux';
   const dir = app.getPath('userData'), settings = path.join(dir, 'lock-screen.json');
   const covers = new Map(); // display id → window
   const ready = new WeakSet(); // covers whose page is running
@@ -67,7 +67,7 @@ function createLockScreen({ electron, main, mark = () => {}, touch = null }) {
   function cover(display) {
     const win = new BrowserWindow({
       ...display.bounds, show: false, frame: false, ...(mac ? { type: 'panel' } : {}), title: 'Locked', backgroundColor: '#06131f',
-      movable: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: false, hasShadow: false, roundedCorners: false,
+      movable: false, resizable: false, minimizable: false, maximizable: false, fullscreenable: linux, hasShadow: false, roundedCorners: false,
       enableLargerThanScreen: true, skipTaskbar: true,
       webPreferences: { preload: path.join(__dirname, 'lock', 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false }
     });
@@ -75,6 +75,7 @@ function createLockScreen({ electron, main, mark = () => {}, touch = null }) {
     win.setAlwaysOnTop(true, 'screen-saver', -1); // over the menu bar and the Dock, under the Touch ID box
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     win.setBounds(display.bounds);
+    if (linux) win.setFullScreen?.(true); // else the desktop's own bars stay on top
     win.webContents.setIgnoreMenuShortcuts(true);
     win.webContents.on('before-input-event', (event, input) => {
       if (input.meta || input.control || input.alt) { event.preventDefault(); return; }

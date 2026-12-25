@@ -2,6 +2,10 @@
 
 Your existing shows open as they are. Everything below can be typed on the command line, found on the Tools page, or both. Type `help` for the full list.
 
+## Now on Linux
+
+- **Light Spark runs on Linux** (from 2.0.1), on ordinary 64-bit computers. Get the AppImage for any Linux, or the .deb for Ubuntu, Mint and Debian. [LINUX.md](LINUX.md) explains how to open it and use a USB DMX adaptor.
+
 ## Running a show
 
 - **USB DMX reconnects by itself.** Knock the cable out and Light Spark warns you, then carries on within a second or two of it going back in, even in a different USB socket.

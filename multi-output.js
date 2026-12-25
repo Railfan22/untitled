@@ -549,7 +549,8 @@ function discover(seconds = 2) {
 }
 
 async function listUsbPorts() {
-  const ports = await SerialPort.list();
+  // Linux lists the computer's own 32 serial ports too, there or not: only USB ones are wanted.
+  const ports = (await SerialPort.list()).filter(p => p.vendorId || !/^\/dev\/ttyS\d+$/.test(p.path || ''));
   const seen = new Set();
   return ports.filter(p => { const path = String(p.path || ''); const key = path.replace(/^\/dev\/(tty|cu)\./, ''); if (seen.has(key)) return false; seen.add(key); return true; }).map(p => ({ path: p.path, manufacturer: p.manufacturer || null, product: p.product || null, serialNumber: p.serialNumber || null, locationId: p.locationId || null, vendorId: p.vendorId || null, productId: p.productId || null }));
 }

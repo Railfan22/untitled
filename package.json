@@ -12,7 +12,8 @@
     "build-mac": "rm -rf Build && CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac --publish never",
     "build-win": "npx electron-builder --win --publish never",
     "test:output": "node tests/output/announce.test.cjs && node tests/output/remote-server.test.cjs && node tests/output/usb-and-network.test.cjs && node tests/output/usb-reconnect.test.cjs && node tests/output/osc.test.cjs && node tests/output/lock-screen.test.cjs && node tests/output/run.cjs",
-    "test": "npm run test:syntax && node tests/visualizer-decode.test.mjs && node tests/visualizer-models.test.mjs && npm run test:output"
+    "test": "npm run test:syntax && node tests/visualizer-decode.test.mjs && node tests/visualizer-models.test.mjs && npm run test:output",
+    "build-linux": "npx electron-builder --linux --publish never"
   },
   "dependencies": {
     "bonjour-service": "^1.4.4",
@@ -68,6 +69,28 @@
       "artifactName": "Lighting-Console-${arch}.${ext}",
       "icon": "assets/icon.png"
     },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Lighting-Console-linux.${ext}",
+      "icon": "assets/icon.png",
+      "category": "AudioVideo",
+      "synopsis": "Lighting console",
+      "description": "Stage lighting console with a live 3D visualiser",
+      "maintainer": "Light Spark <Olliebobsg123@users.noreply.github.com>"
+    },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
@@ -94,6 +117,10 @@
         "provider": "generic",
         "url": "https://github.com/Olliebobsg123/untitled/releases/download/latest-build"
       }
-    ]
-  }
+    ],
+    "toolsets": {
+      "appimage": "1.0.3"
+    }
+  },
+  "homepage": "https://light-spark-website-three.vercel.app/"
 }

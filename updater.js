@@ -36,11 +36,18 @@ function macBundle(app) {
   return bundle;
 }
 
+function writable(file) {
+  if (!file) return false;
+  try { fs.accessSync(file, fs.constants.W_OK); fs.accessSync(path.dirname(file), fs.constants.W_OK); return true; } catch (_) { return false; }
+}
+
 function createUpdater({ app, shell, send, feedUrl }) {
   const portable = Boolean(process.env.PORTABLE_EXECUTABLE_DIR);
   const bundle = macBundle(app);
   const mac = Boolean(bundle);
-  const canInstall = app.isPackaged && ((process.platform === "win32" && !portable) || mac);
+  // On Linux the AppImage replaces itself; a .deb is offered as a download.
+  const linux = process.platform === "linux", appImage = linux && app.isPackaged && writable(process.env.APPIMAGE);
+  const canInstall = app.isPackaged && ((process.platform === "win32" && !portable) || mac || appImage);
   let state = {
     version: app.getVersion(),
     packaged: app.isPackaged,
@@ -64,7 +71,7 @@ function createUpdater({ app, shell, send, feedUrl }) {
     updater.on("update-not-available", () => set({ status: "none", checkedAt: Date.now() }));
     updater.on("update-available", info => {
       // The builds keep the same file names (see package.json), next to each other.
-      const file = portable ? "Lighting-Console-portable.exe" : process.platform === "darwin" ? `Lighting-Console-${process.arch}.dmg` : "Lighting-Console-x64.exe";
+      const file = linux ? `Lighting-Console-linux.${process.env.APPIMAGE ? "AppImage" : "deb"}` : portable ? "Lighting-Console-portable.exe" : process.platform === "darwin" ? `Lighting-Console-${process.arch}.dmg` : "Lighting-Console-x64.exe";
       set({ status: canInstall ? "downloading" : "available", latest: info?.version || null, checkedAt: Date.now(), percent: 0, download: feedUrl ? `${feedUrl.replace(/\/$/, "")}/${file}` : "" });
       if (mac) macDownload(info).catch(error => { set({ status: "available", error: friendly(error) }); cleanup(); });
     });

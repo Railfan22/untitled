@@ -1,0 +1,118 @@
+name: Build Linux
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'tests/**'
+      - '.github/workflows/diagnose-windows.yml'
+
+  # Tried on a pull request too when it changes how Linux is built. Nothing is published then.
+  pull_request:
+    paths:
+      - 'package.json'
+      - '.github/workflows/build-linux.yml'
+      - 'tests/linux/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build-linux:
+    # The oldest Ubuntu GitHub has, so the app also runs on older Linuxes.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Sync package lock
+        run: npm install --package-lock-only --ignore-scripts
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The same number as the Mac and Windows builds of this commit.
+      - name: Set version
+        run: npm version "2.0.$(( $(git rev-list --count HEAD) - 671 ))" --no-git-tag-version --allow-same-version
+
+      - name: Test
+        run: xvfb-run -a npm test
+
+      - name: Build Linux app
+        run: npm run build-linux
+
+      - name: Keep the build for the next step
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            Build/*.AppImage
+            Build/*.deb
+            Build/latest-linux.yml
+          if-no-files-found: error
+          retention-days: 3
+
+  # Opens the finished app on a fresh Ubuntu, both ways people will.
+  try:
+    needs: build-linux
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: dl
+      - name: Open the AppImage
+        run: |
+          chmod +x dl/*.AppImage
+          bash tests/linux/open-it.sh "$PWD/dl/Lighting-Console-linux.AppImage"
+      - name: Install the .deb and open it
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ./dl/Lighting-Console-linux.deb
+          bash tests/linux/open-it.sh lighting-console
+      - name: Keep the picture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-${{ matrix.os }}
+          path: '*.png'
+          retention-days: 3
+
+  # Only from main, and only if it opened.
+  publish:
+    needs: try
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux
+          path: dl
+      # latest-linux.yml last: it tells running copies there's an update.
+      - name: Upload Linux builds to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release upload latest-build dl/*.AppImage dl/*.deb --clobber
+          gh release upload latest-build dl/latest-linux.yml --clobber

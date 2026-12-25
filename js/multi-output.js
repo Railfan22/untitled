@@ -103,7 +103,9 @@
     if (changed) save();
   }
 
-  const usbTrouble = e => /no such file|ENOENT|not found|cannot find|unplugged|ENXIO|not configured|disconnected|Port is not open/i.test(e || "") ? "it isn't plugged in" : /busy|lock|access denied|EACCES|permission/i.test(e || "") ? "another app is using it" : e || "it isn't plugged in";
+  // Linux keeps USB adaptors from you until you're in the "dialout" group.
+  const needsGroup = e => /Linux/.test(navigator.platform) && /permission denied|EACCES/i.test(e || "");
+  const usbTrouble = e => needsGroup(e) ? "Linux isn't letting Light Spark use it. In a terminal, run: sudo usermod -aG dialout $USER (then restart the computer)" : /no such file|ENOENT|not found|cannot find|unplugged|ENXIO|not configured|disconnected|Port is not open/i.test(e || "") ? "it isn't plugged in" : /busy|lock|access denied|EACCES|permission/i.test(e || "") ? "another app is using it" : e || "it isn't plugged in";
 
   // A dongle that was working and dropped out: say so where it can't be
   // missed, and say when it's back.
